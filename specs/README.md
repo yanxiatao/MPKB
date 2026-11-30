@@ -24,4 +24,4 @@
 | [REVIEW-RESOLUTION.md](REVIEW-RESOLUTION.md) | 评审取舍及现行基线 |
 | [examples/README.md](examples/README.md) | 合成语义场景 |
 
-核心在无 MC、模型、peer 或外站访问情况下可独立构建、查询；远程实例仅是独立可选来源。以 ARCHITECTURE 的强制原则及各专项规范为准。JSON/HTML 示例均为合成草案；M1/M2 固定实际 Schema 和测试，不能当已实现协议。现有 0.1 [原型格式](../docs/FORMAT.md) 仅为演示说明，非兼容目标。此前完整联邦设计由 Git 历史保留，不是当前规范。
+核心在无 MC、模型、peer 或外站访问情况下可独立构建、查询；远程实例仅是独立可选来源。以 ARCHITECTURE 的强制原则及各专项规范为准。JSON/HTML 示例均为合成草案；M1/M2 固定实际 Schema 和测试，不能当已实现协议。旧原型已从当前代码树移除，历史保留于 Git；不提供兼容目标。[M1 实现契约](../protocol/README.md) 记录当前正式字段和最小实现边界。此前完整联邦设计由 Git 历史保留，不是当前规范。

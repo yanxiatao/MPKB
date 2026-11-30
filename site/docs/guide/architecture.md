@@ -1,24 +1,7 @@
 # 数据与部署
 
-## 分布式静态节点
+MPKB 默认单人维护，支持独立 Fork 与轻量静态实例互联。原版、Mod 通用知识和整合包覆盖由固定源构建为有效视图。共享 Content Block、Effective Row 和紧凑索引摘要由同一逻辑投影生成。
 
-| Worker | 作用 |
-| --- | --- |
-| mpkb-web | Rspress 主站、目录、版本清单和节点地址 |
-| mpkb-data-00 | 内容寻址的知识数据块 |
-| mpkb-index-00 | 快照、实体、别名和关系索引 |
-| mpkb-docs-00 | 可直接阅读的版本化 HTML 知识正文 |
+计划采用 Web/Data/Index/Docs 多静态节点，不要求动态 Worker。M1 仅实现知识协议，不提供实际发布、远程索引或查询 SDK。
 
-四个节点均使用 Cloudflare Workers Static Assets。不存在运行时 Worker 脚本、动态网关、在线数据库或站方模型推理服务。
-
-## 跨版本去重
-
-知识记录与版本归属分离。构建器对相同记录计算哈希，跨快照复用唯一记录，并在版本索引中保存其定位信息。
-
-## 分片检索
-
-客户端通过版本快照定位索引根节点，按逻辑 ID 或规范化词查询哈希前缀分片，并下载关联数据块。Rspress 的说明文档索引不包含海量物品记录，避免将百万级数据展开为 HTML 页面。
-
-## 维护
-
-源码和部署说明见 [GitHub 仓库](https://github.com/yanxiatao/MPKB)。目前采用完整演示快照重建；正式使用前需要完成历史资产保留、真实数据提取及百万级压力测试。
+[架构规范](https://github.com/yanxiatao/MPKB/tree/main/specs)

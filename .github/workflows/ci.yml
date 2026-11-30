@@ -1,10 +1,10 @@
-name: MPKB CI
+name: MPKB M1 CI
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: ubuntu-24.04 # Playwright 1.56.1 supports Ubuntu 24.04 LTS
+  protocol:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -13,21 +13,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: bash tests/run.sh
+      - run: python -m pip install -r protocol/requirements.txt
       - run: npm install --no-audit --no-fund
+      - run: bash tests/run.sh
       - run: npm run site:build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:site
-      - name: Production static build
+      - name: Verify original Rspress template builds without old protocol
         run: |
-          python src/compiler.py --subdomain test-account
-          npm run site:build
-      - name: Check independent web template
-        run: |
-          python scripts/prepare_deploy_buttons.py
-          git diff --exit-code -- one-click/
-          cd one-click/web
-          npm install --no-audit --no-fund
-          npm run build
-          test -s dist/web/search.html
-          test -s dist/web/health.json
+          test -s site-build/index.html
+          grep -q MPKB site-build/index.html
+          test -s site-build/search.html || test -s site-build/search/index.html

@@ -1,0 +1,2316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mpkb:mpks:1",
+  "title": "MPKS M1 (0.4.1)",
+  "description": "Structural schema; trusted semantic validation is mandatory.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/knowledge"
+    },
+    {
+      "$ref": "#/$defs/catalog"
+    },
+    {
+      "$ref": "#/$defs/source"
+    },
+    {
+      "$ref": "#/$defs/override"
+    },
+    {
+      "$ref": "#/$defs/coverage"
+    },
+    {
+      "$ref": "#/$defs/report"
+    }
+  ],
+  "$defs": {
+    "atom": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 240
+    },
+    "kid": {
+      "type": "string",
+      "pattern": "^mpkb:[a-z0-9_.-]+/[a-z0-9_.-]+/[a-z0-9_./-]+$",
+      "maxLength": 240
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "uint": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+      "maxLength": 100
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^(?:0|-?[1-9][0-9]*|-?(?:0|[1-9][0-9]*)\\.[0-9]*[1-9])$",
+      "maxLength": 128
+    },
+    "quantity": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/decimal"
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "selector": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "exact"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+              "minLength": 1,
+              "maxLength": 240
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "one_of"
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              "maxItems": 256,
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "kind",
+            "values"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "any"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unknown"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unconditional"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unknown"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "exact"
+            },
+            "axis": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+              "minLength": 1,
+              "maxLength": 240
+            }
+          },
+          "required": [
+            "kind",
+            "axis",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "one_of"
+            },
+            "axis": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              "maxItems": 256,
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "kind",
+            "axis",
+            "values"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "any"
+            },
+            "axis": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          "required": [
+            "kind",
+            "axis",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "minecraft": {
+          "$ref": "#/$defs/selector"
+        },
+        "loader": {
+          "$ref": "#/$defs/selector"
+        },
+        "family": {
+          "$ref": "#/$defs/selector"
+        },
+        "distribution": {
+          "$ref": "#/$defs/selector"
+        },
+        "artifact": {
+          "$ref": "#/$defs/selector"
+        },
+        "pack": {
+          "$ref": "#/$defs/selector"
+        },
+        "version": {
+          "$ref": "#/$defs/selector"
+        },
+        "profile": {
+          "$ref": "#/$defs/selector"
+        },
+        "config": {
+          "$ref": "#/$defs/selector"
+        },
+        "observation": {
+          "$ref": "#/$defs/selector"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "claim_kind": {
+      "enum": [
+        "declaration",
+        "effective_behavior",
+        "reference"
+      ]
+    },
+    "resource": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "resource"
+        },
+        "registry": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "provider": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        }
+      },
+      "required": [
+        "kind",
+        "registry",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "collection": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "collection"
+        },
+        "registry": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "provider": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        }
+      },
+      "required": [
+        "kind",
+        "registry",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "variant": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "variant"
+        },
+        "resource": {
+          "$ref": "#/$defs/resource"
+        },
+        "metadata": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "states": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+            "minLength": 1,
+            "maxLength": 240
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "resource"
+      ],
+      "additionalProperties": false
+    },
+    "stack": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "stack"
+        },
+        "variant": {
+          "$ref": "#/$defs/variant"
+        },
+        "data": {
+          "type": "object",
+          "maxProperties": 128
+        }
+      },
+      "required": [
+        "kind",
+        "variant"
+      ],
+      "additionalProperties": false
+    },
+    "game_ref": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/resource"
+        },
+        {
+          "$ref": "#/$defs/collection"
+        },
+        {
+          "$ref": "#/$defs/variant"
+        },
+        {
+          "$ref": "#/$defs/stack"
+        }
+      ]
+    },
+    "knowledge_ref": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "logical"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^mpkb:[a-z0-9_.-]+/[a-z0-9_.-]+/[a-z0-9_./-]+$",
+              "maxLength": 240
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "pinned"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^mpkb:[a-z0-9_.-]+/[a-z0-9_.-]+/[a-z0-9_./-]+$",
+              "maxLength": 240
+            },
+            "content_hash": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "content_hash"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "project_ref": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "enum": [
+            "curseforge",
+            "modrinth",
+            "official",
+            "other"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      },
+      "required": [
+        "platform",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "mod_family": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/project_ref"
+          },
+          "maxItems": 32,
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "distribution": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "family": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "loader": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "mod_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "origin": {
+          "enum": [
+            "official",
+            "port",
+            "fork",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "family",
+        "loader",
+        "mod_id",
+        "origin"
+      ],
+      "additionalProperties": false
+    },
+    "artifact": {
+      "type": "object",
+      "properties": {
+        "hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "distribution": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "minecraft": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+            "maxLength": 240
+          },
+          "maxItems": 4096,
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "hash",
+        "distribution",
+        "minecraft",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "minecraft": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "loader": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "pack": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "profile": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "config": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "mods": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "distribution": {
+                "type": "string",
+                "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+                "maxLength": 240
+              },
+              "artifact": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "version": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+                "minLength": 1,
+                "maxLength": 240
+              }
+            },
+            "required": [
+              "distribution",
+              "artifact",
+              "version"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        },
+        "inventory_complete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "minecraft",
+        "loader",
+        "mods",
+        "inventory_complete"
+      ],
+      "additionalProperties": false
+    },
+    "pack": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/project_ref"
+          },
+          "maxItems": 32,
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "maxItems": 128,
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "current_version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "current_version",
+        "environment"
+      ],
+      "additionalProperties": false
+    },
+    "catalog": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "mpks-catalog/1"
+        },
+        "instance_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "families": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mod_family"
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        },
+        "distributions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/distribution"
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/artifact"
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        },
+        "packs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pack"
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        }
+      },
+      "required": [
+        "format",
+        "instance_id",
+        "families",
+        "distributions",
+        "artifacts",
+        "packs"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "enum": [
+            "file_declaration",
+            "static_model",
+            "inheritance",
+            "runtime_observation",
+            "manual_observation",
+            "document",
+            "llm_summary"
+          ]
+        },
+        "relation": {
+          "enum": [
+            "supports",
+            "refutes",
+            "background"
+          ]
+        },
+        "claim_ref": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "observation_scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "observation_condition": {
+          "$ref": "#/$defs/condition"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "input_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "coverage": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ]
+        },
+        "limits": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "observed_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "method",
+        "relation",
+        "claim_ref",
+        "observation_scope",
+        "observation_condition",
+        "source",
+        "input_hash",
+        "coverage"
+      ],
+      "additionalProperties": false
+    },
+    "measurement": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "$ref": "#/$defs/quantity"
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      },
+      "required": [
+        "amount",
+        "unit"
+      ],
+      "additionalProperties": false
+    },
+    "fact_value": {
+      "oneOf": [
+        {
+          "type": "string",
+          "maxLength": 8192
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/measurement"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "unknown",
+                "not_applicable"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "recipe_identity": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "native"
+            },
+            "registry": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+              "maxLength": 240
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+              "maxLength": 240
+            },
+            "provider": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+              "maxLength": 240
+            }
+          },
+          "required": [
+            "kind",
+            "registry",
+            "id",
+            "provider"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "source"
+            },
+            "producer": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "key": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "provider": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+              "maxLength": 240
+            }
+          },
+          "required": [
+            "kind",
+            "producer",
+            "key",
+            "provider"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unknown"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ingredient": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/game_ref"
+        },
+        "role": {
+          "enum": [
+            "consumes",
+            "catalyst",
+            "tool",
+            "requires"
+          ]
+        },
+        "amount": {
+          "$ref": "#/$defs/quantity"
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "alternative_group": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "match": {
+          "enum": [
+            "exact",
+            "wildcard",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "ref",
+        "role",
+        "amount",
+        "unit"
+      ],
+      "additionalProperties": false
+    },
+    "product": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/game_ref"
+        },
+        "role": {
+          "enum": [
+            "produces",
+            "chance_output",
+            "byproduct"
+          ]
+        },
+        "amount": {
+          "$ref": "#/$defs/quantity"
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "probability": {
+          "$ref": "#/$defs/quantity"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ref",
+        "role",
+        "amount",
+        "unit",
+        "probability"
+      ],
+      "additionalProperties": false
+    },
+    "recipe": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "$ref": "#/$defs/recipe_identity"
+        },
+        "recipe_type": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "machine": {
+          "$ref": "#/$defs/resource"
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ingredient"
+          },
+          "maxItems": 256,
+          "minItems": 0
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/product"
+          },
+          "maxItems": 256,
+          "minItems": 1
+        },
+        "processing_ticks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ordered": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "identity",
+        "recipe_type",
+        "inputs",
+        "outputs",
+        "ordered"
+      ],
+      "additionalProperties": false
+    },
+    "entity": {
+      "type": "object",
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/resource"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "maxItems": 128,
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "resource",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "fact": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "$ref": "#/$defs/game_ref"
+        },
+        "predicate": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "value": {
+          "$ref": "#/$defs/fact_value"
+        },
+        "member": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      },
+      "required": [
+        "subject",
+        "predicate",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "relation": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "$ref": "#/$defs/game_ref"
+        },
+        "predicate": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "object": {
+          "$ref": "#/$defs/game_ref"
+        },
+        "member": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      },
+      "required": [
+        "subject",
+        "predicate",
+        "object"
+      ],
+      "additionalProperties": false
+    },
+    "membership": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "$ref": "#/$defs/collection"
+        },
+        "member": {
+          "$ref": "#/$defs/game_ref"
+        },
+        "match": {
+          "enum": [
+            "exact",
+            "wildcard",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "collection",
+        "member",
+        "match"
+      ],
+      "additionalProperties": false
+    },
+    "document": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 65536
+              }
+            },
+            "required": [
+              "title",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 128,
+          "minItems": 1
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/knowledge_ref"
+          },
+          "maxItems": 1024,
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "title",
+        "language",
+        "sections"
+      ],
+      "additionalProperties": false
+    },
+    "subject": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "minecraft",
+            "mod_family",
+            "mod_distribution",
+            "pack",
+            "knowledge",
+            "theme"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "declared_scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "unresolved": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "declared_scope"
+      ],
+      "additionalProperties": false
+    },
+    "external": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "kind": {
+          "enum": [
+            "wiki",
+            "documentation",
+            "tutorial",
+            "video",
+            "playlist",
+            "project",
+            "other"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "language": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/subject"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "access": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "published_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "updated_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "url",
+        "kind",
+        "title",
+        "language",
+        "subjects"
+      ],
+      "additionalProperties": false
+    },
+    "slot": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          {
+            "type": "object",
+            "maxProperties": 16
+          }
+        ]
+      },
+      "maxItems": 12,
+      "minItems": 1
+    },
+    "knowledge": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^mpkb:[a-z0-9_.-]+/[a-z0-9_.-]+/[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "type_version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+          "maxLength": 100
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "claim_kind": {
+          "$ref": "#/$defs/claim_kind"
+        },
+        "polarity": {
+          "enum": [
+            "positive",
+            "negative"
+          ]
+        },
+        "domain": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "condition": {
+          "$ref": "#/$defs/condition"
+        },
+        "payload": {
+          "type": "object",
+          "maxProperties": 128
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "maxItems": 256,
+          "minItems": 0
+        },
+        "synthetic": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "type_version",
+        "claim_kind",
+        "polarity",
+        "domain",
+        "scope",
+        "condition",
+        "payload",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "mpkb:entity"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/entity"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "mpkb:fact"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/fact"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "mpkb:relation"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/relation"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "mpkb:document"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/document"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "minecraft:recipe"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/recipe"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "minecraft:membership"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/membership"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "mpkb:external_resource"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/external"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "mapping": {
+      "type": "object",
+      "properties": {
+        "symbol": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/resource"
+            },
+            {
+              "$ref": "#/$defs/collection"
+            }
+          ]
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/resource"
+            },
+            {
+              "$ref": "#/$defs/collection"
+            }
+          ]
+        }
+      },
+      "required": [
+        "symbol",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "condition_domain": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "closed": {
+          "const": true
+        }
+      },
+      "required": [
+        "axis",
+        "values",
+        "closed"
+      ],
+      "additionalProperties": false
+    },
+    "cell": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      },
+      "required": [
+        "axis",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "candidate": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^mpkb:[a-z0-9_.-]+/[a-z0-9_.-]+/[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "prestate": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "id",
+        "prestate"
+      ],
+      "additionalProperties": false
+    },
+    "expectation": {
+      "type": "object",
+      "properties": {
+        "cell": {
+          "$ref": "#/$defs/cell"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/candidate"
+          },
+          "maxItems": 4096,
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "candidates"
+      ],
+      "additionalProperties": false
+    },
+    "override": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^mpkb:[a-z0-9_.-]+/[a-z0-9_.-]+/[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "op": {
+          "enum": [
+            "add",
+            "replace",
+            "mask"
+          ]
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "claim_kind": {
+          "$ref": "#/$defs/claim_kind"
+        },
+        "condition": {
+          "$ref": "#/$defs/condition"
+        },
+        "expected": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/expectation"
+          },
+          "maxItems": 256,
+          "minItems": 1
+        },
+        "record": {
+          "$ref": "#/$defs/knowledge"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "maxItems": 256,
+          "minItems": 0
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pack": {
+              "$ref": "#/$defs/id"
+            },
+            "version": {
+              "$ref": "#/$defs/atom"
+            },
+            "profile": {
+              "$ref": "#/$defs/atom"
+            }
+          },
+          "required": [
+            "pack",
+            "version"
+          ]
+        },
+        "domain": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "slot",
+        "claim_kind",
+        "condition",
+        "expected",
+        "reason",
+        "evidence",
+        "target",
+        "domain"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "enum": [
+                  "add",
+                  "replace"
+                ]
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "required": [
+              "record"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "record"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "claim_kind": {
+          "$ref": "#/$defs/claim_kind"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "input_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "ruleset_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "input_state": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown",
+            "not_applicable"
+          ]
+        },
+        "parse_state": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown",
+            "not_applicable"
+          ]
+        },
+        "semantic_state": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown",
+            "not_applicable"
+          ]
+        },
+        "behavior_state": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown",
+            "not_applicable"
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "domain",
+        "claim_kind",
+        "scope",
+        "input_hash",
+        "ruleset_hash",
+        "input_state",
+        "parse_state",
+        "semantic_state",
+        "behavior_state"
+      ],
+      "additionalProperties": false
+    },
+    "management": {
+      "type": "object",
+      "properties": {
+        "producer": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "domain": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 240
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      },
+      "required": [
+        "producer",
+        "target",
+        "domain",
+        "dataset"
+      ],
+      "additionalProperties": false
+    },
+    "contribution": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "kind": {
+              "const": "knowledge"
+            },
+            "value": {
+              "$ref": "#/$defs/knowledge"
+            }
+          },
+          "required": [
+            "key",
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "kind": {
+              "const": "override"
+            },
+            "value": {
+              "$ref": "#/$defs/override"
+            }
+          },
+          "required": [
+            "key",
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "kind": {
+              "const": "coverage"
+            },
+            "value": {
+              "$ref": "#/$defs/coverage"
+            }
+          },
+          "required": [
+            "key",
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "kind": {
+              "const": "evidence"
+            },
+            "value": {
+              "$ref": "#/$defs/evidence"
+            }
+          },
+          "required": [
+            "key",
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "fragment": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "mpks-report-part/1"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "management": {
+          "$ref": "#/$defs/management"
+        },
+        "input_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "ruleset_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/contribution"
+          },
+          "maxItems": 10000,
+          "minItems": 0
+        }
+      },
+      "required": [
+        "format",
+        "index",
+        "management",
+        "input_hash",
+        "ruleset_hash",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "report": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "mpks-report/1"
+        },
+        "management": {
+          "$ref": "#/$defs/management"
+        },
+        "producer_version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+          "maxLength": 100
+        },
+        "ruleset_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "input_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
+        },
+        "mode": {
+          "enum": [
+            "full",
+            "incremental"
+          ]
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "partial",
+            "failed"
+          ]
+        },
+        "output_coverage": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ]
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/coverage"
+          },
+          "maxItems": 1024,
+          "minItems": 0
+        },
+        "baseline_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/knowledge_ref"
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        },
+        "impacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "domain": {
+                "type": "string",
+                "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+                "maxLength": 240
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              },
+              "subject": {
+                "$ref": "#/$defs/game_ref"
+              }
+            },
+            "required": [
+              "domain",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        },
+        "part_hashes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "maxItems": 1024,
+          "minItems": 1
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fragment"
+          },
+          "maxItems": 1024,
+          "minItems": 0
+        },
+        "withdraw": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/+@-]+$",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "maxItems": 10000,
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "format",
+        "management",
+        "producer_version",
+        "ruleset_hash",
+        "input_hash",
+        "environment",
+        "mode",
+        "status",
+        "output_coverage",
+        "coverage",
+        "baseline_refs",
+        "impacts",
+        "part_hashes",
+        "parts",
+        "withdraw"
+      ],
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "mpks-source/1"
+        },
+        "catalog": {
+          "$ref": "#/$defs/catalog"
+        },
+        "knowledge": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/knowledge"
+          },
+          "maxItems": 10000,
+          "minItems": 0
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/override"
+          },
+          "maxItems": 10000,
+          "minItems": 0
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/coverage"
+          },
+          "maxItems": 10000,
+          "minItems": 0
+        },
+        "condition_domain": {
+          "$ref": "#/$defs/condition_domain"
+        }
+      },
+      "required": [
+        "format",
+        "catalog",
+        "knowledge",
+        "overrides",
+        "coverage"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
