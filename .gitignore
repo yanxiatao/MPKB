@@ -1,4 +1,6 @@
 /dist/
+/site-build/
+.rspress/
 __pycache__/
 *.pyc
 .wrangler/

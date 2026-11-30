@@ -1,0 +1,20 @@
+{
+  "name": "mpkb",
+  "version": "0.2.0-preview",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "site:build": "rspress build && python3 scripts/publish_site.py",
+    "build": "python3 src/compiler.py && npm run site:build",
+    "test": "bash tests/run.sh",
+    "test:site": "node tests/site-smoke.mjs"
+  },
+  "dependencies": {
+    "@rspress/core": "2.1.4",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "playwright": "1.56.1"
+  }
+}

@@ -28,6 +28,10 @@ jobs:
         run: |
           test -n "$CF_WORKERS_SUBDOMAIN"
           python src/compiler.py --subdomain "$CF_WORKERS_SUBDOMAIN"
+      - name: Build Rspress Default frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm run site:build
       - name: Publish content, then entry point
         run: |
           set -euo pipefail

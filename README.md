@@ -46,6 +46,12 @@
 
 四个入口使用同一份演示快照；跨节点更新时应先部署 data、index、docs，最后部署 web。更新主源码后运行 `python scripts/prepare_deploy_buttons.py` 同步部署模板。初版仍不支持自动保留历史资产，不要用于覆盖正式历史知识库。
 
+## Rspress 2 Default 主题
+
+主站采用 Rspress 2 官方默认主题（首页、导航栏、文档侧栏、深浅色及文档搜索）。物品/配方专用查询继续使用原有 MPKB 分片 SDK；其余三个静态节点保持原有数据格式和构建方式。主站提供独立的知识查询页面和 AI 阅读指南。
+
+完整主题构建需要 Node.js 22+。在仓库根目录执行 `npm install` 后运行 `npm run build`，再启动 `python -m http.server 8000 --directory dist`，访问 `/web/`。仅运行 Python 编译器会生成旧版最小测试界面，不是 Rspress 发布版本。GitHub Actions 自动构建主题；四节点部署仍使用现有 Secrets 和 Variable。
+
 ## 初版功能
 
 - Python 编译器：从完整版本快照生成内容哈希数据块、跨整合包/跨版本记录级去重、独立索引、固定版本文档。
@@ -56,10 +62,11 @@
 
 ## 本地运行
 
-需要 Python 3.11+；测试需要 Node.js 22+ 和 Bash/curl。编译与运行本身不依赖 npm 或 pip 安装第三方包。
+需要 Python 3.11+；测试需要 Node.js 22+ 和 Bash/curl。数据编译器不依赖第三方 Python 包；Rspress 主题需要安装 npm 依赖。
 
 ```bash
-python src/compiler.py
+npm install
+npm run build
 python -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 

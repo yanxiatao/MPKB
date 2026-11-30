@@ -36,6 +36,19 @@ def main():
             'For custom domains or absolute LLM links, set the web build variable `CF_WORKERS_SUBDOMAIN` '
             'to the account workers.dev label, then rebuild. All data is synthetic.\n\n'
             'Source and four-node setup: https://github.com/yanxiatao/MPKB\n', encoding='utf-8')
+        if role == 'web':
+            site_files = ['rspress.config.ts', 'scripts/publish_site.py']
+            site_files.extend(str(p.relative_to(ROOT)) for p in sorted((ROOT / 'site').rglob('*')) if p.is_file())
+            for rel in site_files:
+                dest = root / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dest)
+            pkg = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))
+            pkg['name'] = name
+            pkg['scripts'] = {'build': 'python3 build.py && npm run site:build', 'site:build': pkg['scripts']['site:build'], 'deploy': 'wrangler deploy', 'dev': 'wrangler dev'}
+            pkg['devDependencies'] = {'wrangler': '^4.0.0'}
+            write_json(root / 'package.json', pkg)
+            (root / '.gitignore').write_text(IGNORE + '/site-build/\n.rspress/\n', encoding='utf-8')
         print(name)
 
 

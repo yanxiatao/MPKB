@@ -14,3 +14,20 @@ jobs:
         with:
           node-version: '22'
       - run: bash tests/run.sh
+      - run: npm install --no-audit --no-fund
+      - run: npm run site:build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:site
+      - name: Production static build
+        run: |
+          python src/compiler.py --subdomain test-account
+          npm run site:build
+      - name: Check independent web template
+        run: |
+          python scripts/prepare_deploy_buttons.py
+          git diff --exit-code -- one-click/
+          cd one-click/web
+          npm install --no-audit --no-fund
+          npm run build
+          test -s dist/web/search.html
+          test -s dist/web/health.json
