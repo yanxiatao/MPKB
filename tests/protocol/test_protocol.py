@@ -216,7 +216,7 @@ class ComposeTests(unittest.TestCase):
 MGT={"producer":"adapter","target":"example:pack","domain":"example:energy","dataset":"machines"}
 ENV={"minecraft":"1.12.2","loader":"forge","pack":"example:pack","version":"2.0","mods":[],"inventory_complete":True}
 def contribution(k):
-    return {"key":k,"kind":"knowledge","value":fact(suffix=k)}
+    return {"key":k,"kind":"knowledge","value":fact(suffix=k.lower())}
 def previous(k,management=MGT):
     return {"management":management,"input_hash":H("old"),"ruleset_hash":H("oldrules"),"item":contribution(k)}
 def report(keys,mode="full",status="ok",coverage="complete"):
