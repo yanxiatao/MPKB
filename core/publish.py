@@ -44,7 +44,7 @@ def asset_closure(root,locator):
     walk(locator,0)
     return result
 
-def verify(root,current=None):
+def verify(root,current=None,*,semantic=True):
     root=Path(root)
     current=loads((root/"current.json").read_bytes()) if current is None else current
     if current["format"]!="mpkb-current/1" or current["release_id"]!=current["release"]["hash"]:fail("invalid current")
@@ -69,6 +69,9 @@ def verify(root,current=None):
         if v["document"] not in closure:fail("missing fixed document")
         m=loads(checked(root,v["manifest"]))
         if m["view_id"]!=v["view_id"] or m["instance_id"]!=release["instance_id"]:fail("view identity mismatch")
+        if semantic:
+            from .index_verify import verify_view
+            verify_view(root,m,closure,checked,release["rules"])
     return release,closure
 
 @contextmanager
@@ -165,9 +168,9 @@ def publish(staged,root,archive,*,expected=None,max_files=16000,max_bytes=8*1024
             cold=archive/current["release_id"][7:]
             cold.mkdir(parents=True,exist_ok=True)
             for loc in assets.values():_copy(cold,loc,staged)
-            atomic(cold,"current.json",canonical(current));verify(cold,current)
+            atomic(cold,"current.json",canonical(current));verify(cold,current,semantic=False)
             for loc in assets.values():_copy(root,loc,staged)
-            verify(root,current)
+            verify(root,current,semantic=False)
             if fail_before_switch:fail("injected failure before current switch")
             # Pointer is switched last, after all immutable objects verified.
             # Mutable HTML may be briefly ahead; each fixed page self-identifies.
@@ -181,7 +184,7 @@ def publish(staged,root,archive,*,expected=None,max_files=16000,max_bytes=8*1024
                     if v["current_document"] not in now:
                         atomic(root,v["current_document"],page("已退役","<h1>已退役</h1><p>该入口不再受支持。</p>"))
             atomic(root,"current.json",canonical(current))
-            verify(root)
+            verify(root,semantic=False)
     return current
 
 def rollback(root,archive,release_id,*,expected=None,max_files=16000,max_bytes=8*1024**3):
@@ -199,7 +202,7 @@ def refresh_catalog(root,expected,peer_rows,peers=(),unavailable=()):
     with lock(root):
         current=pointer(root)
         if not current or current["release_id"]!=expected:fail("catalog prestate changed")
-        release,_=verify(root,current);local=_catalog(release)
+        release,_=verify(root,current,semantic=False);local=_catalog(release)
         seen={p["instance_id"]: "local" for p in local["packs"]}
         valid=[];identities=set()
         for p in peer_rows:

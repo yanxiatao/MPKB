@@ -42,3 +42,19 @@ class ObjectIndexTests(unittest.TestCase):
             sm=loads((Path(tmp)/m["summary_map"]["path"]).read_bytes())
             self.assertEqual(sum(p["count"] for pages in sm["buckets"].values() for p in pages),30)
             self.assertTrue(all(p["locator"]["bytes"]<=96*1024 for pages in sm["buckets"].values() for p in pages))
+
+    def test_semantic_readback_rejects_validly_hashed_missing_key(self):
+        from core.index_verify import verify_view
+        from core.publish import checked
+        from protocol.strict import ProtocolError
+        with tempfile.TemporaryDirectory() as tmp:
+            st=Store(tmp)
+            view=build_view(st,ContentWriter(st),make_view(0,30),"benchmark")
+            m=loads((Path(tmp)/view["manifest"]["path"]).read_bytes())
+            self.assertTrue(verify_view(Path(tmp),m,st.assets,checked,RULES))
+            leaf=loads((Path(tmp)/m["indexes"]["object"]["path"]).read_bytes())
+            self.assertEqual(leaf["format"],"mpkb-object-leaf/1")
+            leaf["entries"].pop()
+            m["indexes"]["object"]=st.block("index/object",leaf,"index",512*1024)
+            with self.assertRaises(ProtocolError):
+                verify_view(Path(tmp),m,st.assets,checked,RULES)
