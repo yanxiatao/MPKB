@@ -1,6 +1,6 @@
 {
   "synthetic": true,
-  "format": "mpkb-spec-scenarios-0.4.1-draft",
+  "format": "mpkb-spec-scenarios-0.5.0-draft",
   "note": "Semantic acceptance cases for future executable fixtures; synthetic; not production schema or executed test results",
   "cases": [
     {
@@ -148,11 +148,11 @@
       ]
     },
     {
-      "id": "index.large-posting",
-      "given": "A relation has more matches than fit within one block.",
+      "id": "index.large-relation",
+      "given": "An object relation exceeds one bounded leaf.",
       "expect": [
-        "bounded paginated retrieval",
-        "no silent truncation"
+        "bounded relation directory and pages",
+        "stable pagination without silent truncation"
       ]
     },
     {
@@ -279,13 +279,12 @@
     },
     {
       "id": "docs.capacity",
-      "given": "Generate representative effective short summaries for synthetic packs; count Content, effective rows, all machine postings, name and relationship navigation, shared text and retained paths.",
+      "given": "Generate object and knowledge HTML plus all physical data/index layers.",
       "expect": [
-        "M2 early 100k and 1M effective-row measurements",
-        "M5 1/10/100 pack load",
-        "aggregate by topic and byte limits",
-        "count distinct content and per-view rows and actual posting/summary and HTML separately",
-        "measure retained old-new path union and refuse over-budget deployment"
+        "M2 gated 10k then 100k, no automatic million-row run",
+        "M5 1/10/100 packs after gates",
+        "count all actual bytes and paths separately",
+        "verify retained path union"
       ]
     },
     {
@@ -715,10 +714,10 @@
     },
     {
       "id": "index.full-key-collision",
-      "given": "Two keys share a hash prefix, and one has a huge posting.",
+      "given": "Two typed keys share a routing prefix or complete hash; one has a huge relation.",
       "expect": [
-        "compare full normalized key",
-        "bounded route and posting pages",
+        "compare full normalized keys",
+        "bounded routes and pages or explicit limit",
         "no lost or mixed results"
       ]
     },
@@ -742,12 +741,12 @@
     },
     {
       "id": "index.collection-membership",
-      "given": "Tag definition changes in pack while recipe body stays identical.",
+      "given": "Tag membership changes in a pack but recipe body stays identical.",
       "expect": [
-        "target membership drives input/output relations",
-        "resource-to-collection and collection-to-recipe postings may be joined within budget",
-        "deduplicate by effective row key",
-        "unresolved matching flagged"
+        "target membership drives relations",
+        "bounded member-to-collection and collection-to-recipe join",
+        "retain matching groups and row identity",
+        "unresolved matching diagnosed"
       ]
     },
     {
@@ -761,10 +760,11 @@
     },
     {
       "id": "docs.alias-reuse",
-      "given": "Chinese name, English name, registry ID and Mod index link to a single summary.",
+      "given": "Chinese, English, registry ID and Mod navigation identify an object with related recipes.",
       "expect": [
-        "same primary page/anchor",
-        "no per-alias page duplication"
+        "same object anchor",
+        "no per-alias recipe expansion",
+        "unique fixed knowledge detail reachable"
       ]
     },
     {
@@ -951,22 +951,21 @@
     },
     {
       "id": "query.cursor-progress",
-      "given": "A large posting or merged set query reaches a request budget partway through a page and a detail exceeds its own hard budget.",
+      "given": "A large relation or merged group exceeds request budget partway through a page.",
       "expect": [
-        "resume from first unconsumed position without skipping or duplicate emission",
-        "explicit limit or smaller detail page if no progress possible",
-        "no infinite identical empty cursor"
+        "continue first unconsumed position or bounded groups",
+        "no skipped or duplicated hits",
+        "explicit limit if a single item cannot fit"
       ]
     },
     {
       "id": "index.collection-fanout",
-      "given": "200 ingredients in a tag match 1000 recipes; some recipes also reference an overlapping tag or direct item.",
+      "given": "200 ingredients match 1000 recipes, with overlapping collections and direct relations.",
       "expect": [
-        "store bounded membership and recipe postings instead of mandatory full product",
-        "deduplicate matched effective rows",
-        "unknown predicates and incomplete fanout explicitly diagnosed",
-        "measure actual posting counts",
-        "retain distinct matching roles and alternatives when deduplicating row"
+        "factor member and recipe relations without Cartesian product",
+        "retain distinct matching roles and alternatives",
+        "explicit partial groups on fanout limits",
+        "measure actual edges"
       ]
     },
     {
@@ -990,11 +989,12 @@
     },
     {
       "id": "docs.navigation-budget",
-      "given": "30k resources have 3 distinct name entries each, plus relation and category navigation.",
+      "given": "30k objects have three distinct name candidates plus relation navigation.",
       "expect": [
-        "count actual name and relationship entries and byte-limited pages",
-        "90k name entries at 200 per page need at least 450 pages before other navigation",
-        "high-frequency links avoid needless category hops"
+        "names point to objects, not every recipe",
+        "90k ungrouped name entries at 200 per page need at least 450 pages",
+        "measure actual grouping and bytes",
+        "no one-file-per-object requirement"
       ]
     },
     {
@@ -1053,6 +1053,169 @@
         "verify complete final closure before publication",
         "no requirement to load entire corpus at once",
         "record peak disk and memory"
+      ]
+    },
+    {
+      "id": "object.typed-identity",
+      "given": "Same raw ID occurs in item and fluid registries and different providers; another symbol is only referenced.",
+      "expect": [
+        "separate full typed keys",
+        "no confirmed existence from a reference"
+      ]
+    },
+    {
+      "id": "object.sparse",
+      "given": "100k objects include 50k with no relations and many singleton relations.",
+      "expect": [
+        "omit empty directions",
+        "compact singleton references",
+        "object discovery retained"
+      ]
+    },
+    {
+      "id": "object.variant-space",
+      "given": "Known metadata variants coexist with wildcards and unbounded potential NBT.",
+      "expect": [
+        "index finite known variants only",
+        "unknown matcher diagnosed"
+      ]
+    },
+    {
+      "id": "name.factorization",
+      "given": "Ten aliases refer to one object with 100 recipes; a task has a direct title.",
+      "expect": [
+        "ten discovery candidates plus 100 relation edges rather than 1000 alias-recipe edges",
+        "direct knowledge discovery supported"
+      ]
+    },
+    {
+      "id": "relation.participation",
+      "given": "An ordered recipe repeats an input at two positions with identical attributes.",
+      "expect": [
+        "retain both positions",
+        "one grouped effective row hit"
+      ]
+    },
+    {
+      "id": "relation.csr-invalid",
+      "given": "Offsets decrease or final offset/target is invalid.",
+      "expect": [
+        "reject corrupted page"
+      ]
+    },
+    {
+      "id": "relation.local-reference",
+      "given": "Two pages use local index 3 for different rows.",
+      "expect": [
+        "interpret within owning page only",
+        "reject cross-view reference"
+      ]
+    },
+    {
+      "id": "relation.dispersed-summary",
+      "given": "Twenty results span twenty shared summary blocks.",
+      "expect": [
+        "deduplicate reads and enforce hard budgets",
+        "allow smaller useful pages and continuation",
+        "do not duplicate large summaries merely for soft GET target"
+      ]
+    },
+    {
+      "id": "relation.high-degree",
+      "given": "A machine has 50k recipes with arbitrary legal offset.",
+      "expect": [
+        "bounded directory and pagination",
+        "stable order and counts"
+      ]
+    },
+    {
+      "id": "relation.semantic-closure",
+      "given": "Validly hashed pages contain a wrong edge and omit another.",
+      "expect": [
+        "independent bidirectional comparison rejects"
+      ]
+    },
+    {
+      "id": "storage.local-numbering",
+      "given": "Insert a lexically early object and change one row.",
+      "expect": [
+        "no global published dense-ID renumbering",
+        "measure path and byte churn"
+      ]
+    },
+    {
+      "id": "storage.cross-view-sharing",
+      "given": "Same body used under different providers, conditions or evidence.",
+      "expect": [
+        "no target confusion",
+        "share only semantically valid physical dependencies"
+      ]
+    },
+    {
+      "id": "storage.compact-locator",
+      "given": "A compact locator uses an undeclared template or wrong hash/size.",
+      "expect": [
+        "format-aware closure rejects",
+        "no arbitrary path"
+      ]
+    },
+    {
+      "id": "build.late-diagnostic",
+      "given": "Later source batch introduces unknown domain affecting earlier rows.",
+      "expect": [
+        "finalize status before publish",
+        "order independent"
+      ]
+    },
+    {
+      "id": "build.global-validation",
+      "given": "Duplicate ID and missing references occur across valid batches; mappings exceed one array.",
+      "expect": [
+        "disk-assisted global checks",
+        "aggregate not constrained by single-object limit"
+      ]
+    },
+    {
+      "id": "build.logical-hash",
+      "given": "Same rows shuffled and differently packed cross 1024 logical leaf boundary.",
+      "expect": [
+        "same logical View ID",
+        "different manifest allowed",
+        "empty and boundary vectors"
+      ]
+    },
+    {
+      "id": "build.workspace-failure",
+      "given": "Temporary sort/SQLite reaches disk quota.",
+      "expect": [
+        "explicit failure",
+        "current and source untouched"
+      ]
+    },
+    {
+      "id": "docs.object-aggregation",
+      "given": "Thousands of sparse objects and one high-degree machine require navigation.",
+      "expect": [
+        "bounded pages and object anchors",
+        "unique primary body"
+      ]
+    },
+    {
+      "id": "performance.storage-first",
+      "given": "Sharing summaries saves substantial bytes and build time but needs extra bounded GETs.",
+      "expect": [
+        "prefer storage/build benefit",
+        "record latency and bytes",
+        "hard limits and useful continuation preserved"
+      ]
+    },
+    {
+      "id": "performance.gated",
+      "given": "10k correctness or physical performance gate fails.",
+      "expect": [
+        "no automatic 100k",
+        "report reasons",
+        "full-source and physical baselines separate"
       ]
     }
   ]

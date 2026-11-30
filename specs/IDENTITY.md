@@ -1,6 +1,6 @@
 # MPKS 身份、槽位、引用与规范化
 
-版本：0.4.1-draft。
+版本：0.5.0-draft。
 
 ## 1. 标识
 
@@ -36,3 +36,7 @@ Minecraft 资源、变体（metadata/状态）、ItemStack（数量、NBT/Data C
 使用成熟 RFC 8785 JCS（https://www.rfc-editor.org/rfc/rfc8785）对规范化对象 UTF-8 编码，SHA-256 表示 sha256: 加 64 位小写十六进制。正文哈希域含 format/type/type_version/payload，不含 ID、范围、审核、证据、物理地址；claim fingerprint、覆盖前态、有效行及 View 使用不同明确哈希域，含其所需语义上下文（KNOWLEDGE/LAYERS/STORAGE）。哈希计算不得因字典局部下标或物理路径而改变逻辑命题身份。物理资产哈希覆盖 HTTP 解码后的完整字节。哈希依赖无环，不含自身或未来对象；View ID 固定逻辑投影/规则；HTML 使用渲染前确定的固定文档修订命名空间、清单另固定实际字节哈希，不由尚未生成的文档/索引哈希计算；Release 再固定 View manifest 及资产，见 PUBLISHING/STATIC-INDEX。
 
 M1 Python/JS golden vectors 验证重复键、原始数字、非 BMP 排序、转义、集合、内容与范围/证据分离；测试同名 fork、slot 不误合并、范围不同的共享正文及上下文缓存隔离。无旧架构兼容。
+
+## 5. 类型化对象、局部引用及 View ID
+
+对象入口采用判别式完整规范键：注册资源/集合包含 kind、registry、原生 ID、provider，未解析符号显式标记；实际有限变体/具体栈含父资源及必要组件；任务、机器、多方块、配置、机制、主题、项目和知识使用明确 kind 与受信稳定作用域/ID。不同类型/provider/同名不合并；仅引用、歧义及未知不证明存在，不枚举无限状态。M2-R1 固定字段及正反向量。名称仅发现而非身份。RID/KID 仅构建临时编号；发布用稳定前缀、完整键、页内 ID 及固定块引用，不能跨 View 解释。参与位置在规范化有效 payload 中解释，保留实际重复/顺序。BUILD 定义有界逻辑 View 哈希，与物理布局独立。

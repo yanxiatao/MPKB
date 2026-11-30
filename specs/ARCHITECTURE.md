@@ -1,6 +1,6 @@
 # MPKB 精简总体架构
 
-版本：0.4.1-draft（替代 0.4.0-draft）。基础设施设计，不表示已实现。架构重建不要求旧草案、Schema、SDK、原型、部署模板或数据兼容；无迁移器/双轨义务。
+版本：0.5.0-draft。高基数索引与大型单包构建审计后的目标规范，不表示已实现。不保留旧草案、Schema、SDK、物理格式或部署原型兼容/迁移双轨。
 
 ## 1. 定位
 
@@ -28,7 +28,7 @@ MUST 为强制，SHOULD 为默认（偏离记录理由），MAY 为可选。阶�
 | ARC-012 | 核心 MUST 在无 Analyzer、无 LLM、无外站访问且无互联实例时独立运行。 |
 | ARC-013 | LLM Authoring、Retrieval MUST 可独立启用/移除；前者无审批权，后者只读。 |
 | ARC-014 | 默认公开读取 MUST 仅用静态 HTTP；不要求 Worker 运行脚本、Range、服务端搜索或向量数据库。 |
-| ARC-015 | Builder MUST 生成同一有效投影的共享正文、紧凑有效行、机器检索摘要及可读文档；客户端不重算游戏继承。搜索默认不抓取全部详情。 |
+| ARC-015 | Builder MUST 从同一有效投影生成共享正文、有效行、类型化对象/名称/身份索引、共享知识摘要及唯一可读 HTML；名称不展开关联知识，客户端不重算继承，普通搜索不默认逐条取完整详情。 |
 | ARC-016 | 普通网页读者 MUST 能通过无 JS 语义链接找到包内实际结论及来源；不承诺 LLM 自动联网或遵循导航。 |
 | ARC-017 | 分片、查询、解析与构建预算 MUST 有界；超限显式拒绝、分页或标明不完整。 |
 | ARC-018 | 不可变发布资产 MUST 校验哈希并在承诺窗口内保留；查询固定发布/视图，不混用 current；发布、目录刷新、回滚及清理共享串行写入边界。 |
@@ -40,7 +40,7 @@ MUST 为强制，SHOULD 为默认（偏离记录理由），MAY 为可选。阶�
 | ARC-024 | Wiki、教程、视频 MUST 可独立检索；默认仅链接及合法元数据，链接不证明机制。 |
 | ARC-025 | 外部数据、Schema、网页内容和提案 MUST 不被自动当代码或指令执行；限制资源/网络访问。 |
 | ARC-026 | 受信构建/部署 MUST 与不可信 PR 分离；公开源不含敏感证据或凭据。 |
-| ARC-027 | 先模块化单体、确定性全量编译；接口支持分批构建，早期实测读取放大和容量；更复杂增量存储只在实测需要时引入。 |
+| ARC-027 | 先模块化单体、确定性逻辑编译与磁盘辅助分批；优先尽量压缩发布/保留体积、文件数及构建耗时，内存有界；请求/传输次级，允许额外有界读取以显著减少冗余，不突破语义、安全及查询可推进约束。 |
 | ARC-028 | 不考虑旧架构兼容；新架构自己的固定发布一致性与短期回滚仍须满足。 |
 
 ## 3. 实现边界
@@ -51,7 +51,7 @@ MUST 为强制，SHOULD 为默认（偏离记录理由），MAY 为可选。阶�
 | --- | --- |
 | Protocol | 类型、身份/slot、范围、证据、纯校验 |
 | Repository | Git 分批源、统一导入校验、接受与提交 |
-| Compiler | 有限组合、有效视图、数据块、双索引及 HTML |
+| Compiler | 磁盘辅助分批校验、有限组合、有效视图、知识块、三查询根/混合邻接、统一 HTML 与语义对账 |
 | Distribution | 容量预检、静态节点清单、发布/回滚、可选互联目录 |
 | Query | Read SDK、发现、检索、分页及状态 |
 
@@ -61,10 +61,8 @@ MUST 为强制，SHOULD 为默认（偏离记录理由），MAY 为可选。阶�
 
 [KNOWLEDGE](KNOWLEDGE.md)、[IDENTITY](IDENTITY.md)、[SCOPE](SCOPE.md)、[TYPES](TYPES.md)、[LAYERS](LAYERS.md) 定义源知识及组合；[REPOSITORY](REPOSITORY.md) 使用 Git 而非独立事务数据库。[OFFLINE-ANALYSIS](OFFLINE-ANALYSIS.md)、[CHANGE-DETECTION](CHANGE-DETECTION.md) 定义可选生产工具，不属于 Compiler 依赖。[EXTERNAL-RESOURCES](EXTERNAL-RESOURCES.md) 定义跨版本参考链接。
 
-[STORAGE](STORAGE.md)、[STATIC-INDEX](STATIC-INDEX.md)、[QUERY](QUERY.md) 定义有界机器索引、语义导航及有效摘要。[PUBLISHING](PUBLISHING.md)、[DEPLOYMENT](DEPLOYMENT.md)、[INTEROP](INTEROP.md) 定义单实例多静态节点、独立 Fork 与轻量发现/读取。单人维护不引入全球 authority、分区发布者、跨组织保留承诺、数字签名网络、分布式事务、自动全网爬取或存储调度。
+[STORAGE](STORAGE.md)、[STATIC-INDEX](STATIC-INDEX.md)、[BUILD](BUILD.md)、[QUERY](QUERY.md) 定义有界存储、对象邻接、磁盘辅助编译与验证、统一文档和查询。[PUBLISHING](PUBLISHING.md)、[DEPLOYMENT](DEPLOYMENT.md)、[INTEROP](INTEROP.md) 定义单实例多静态节点、独立 Fork 与轻量发现/读取。单人维护不引入全球 authority、分区发布者、跨组织保留承诺、数字签名网络、分布式事务、自动全网爬取或存储调度。
 
-[ROADMAP](ROADMAP.md) 定义 1/10/100 包目标及阶段验收。目标目录 protocol/、knowledge/、core/、sdk/、cli/、site/、deploy/、tools/analyzer/、integrations/llm/、fixtures/、tests/；按实际实现建立，不预建空框架。0.4.1 收敛修订不改变五种职责、不引入新服务。先固定最小可执行契约和合成基准，避免继续扩大规范范围。本次只更新规范及场景，不部署、不接入真实数据。
+[ROADMAP](ROADMAP.md) 定义 1/10/100 包目标及阶段验收。目标目录 protocol/、knowledge/、core/、sdk/、cli/、site/、deploy/、tools/analyzer/、integrations/llm/、fixtures/、tests/；按实际实现建立，不预建空框架。
 
-### M2.1 实现收敛补充
-
-玩家与网页 LLM 共享一套固定可读 HTML 知识详情和 URL，由同一有效视图生成；不再生成 LLM 专用正文副本。Rspress Default 主题不变，正式主题整合不得引入第二套全量正文。llms.txt 只导航，结构化机器数据和紧凑索引保留。
+0.5.0 保持五种职责。对象邻接采用稳定分桶及页内编号，CSR 可选，默认共享摘要；体积和构建优先。玩家与普通网页 LLM 共用唯一固定 HTML 正文及 URL，Rspress Default 官方主题不变，llms.txt 仅导航。先完成 M2-R1–R6、分级性能及完整流程校验；本次规范提交不部署、不接入真实数据。

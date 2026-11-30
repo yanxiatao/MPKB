@@ -1,38 +1,51 @@
 # MPKB 只读查询契约
 
-版本：0.4.1-draft。Read SDK 使用纯静态发布资产；可选 MCP/CLI 不要求部署动态服务。STATIC-INDEX 为具体索引与摘要格式，INTEROP 为实例发现。
+版本：0.5.0-draft。Read SDK/CLI/可选 MCP 共用静态读取；无需旧查询接口兼容。
 
-## 1. 查询上下文
+## 1. 固定上下文
 
-先发现/选择实例和明确 Pack/MC/Mod baseline；平台项目 ID/别名/MC 版本消歧，多来源分列；默认当前只解析一次，旧版本请求不偷换。打开目标 origin 的 current、校验固定 Release 和 View ID/manifest/hash，固定实际包版本、规则模式及资源映射。目录缓存仅提示；查询阶段核对当前目标实例，不能把路由旧版本当事实。单次会话固定一个实例的发布和视图；显式跨包/实例比较分别打开并标来源。未知协议返回 unsupported。无跨实例运行时依赖，无客户端重放继承。
+选择实例、Pack/MC/Mod baseline、包版本和模式；项目/别名消歧，多来源分列。打开目标 origin current，验证 Release、View ID/manifest/hash、环境、布局和节点根；目录仅发现提示。会话不追随 current，明确旧包版本不偷换；跨包/实例独立固定。未知格式 unsupported，不重放继承或跨实例依赖。
 
-## 2. 基本接口
+## 2. 查询接口
 
-find_modpack、listMinecraft/listMods/listPacks、open_pack/open_view；resolveResource、search_knowledge、recipesByOutput/recipesByInput、subject/relations、find_resources；get_knowledge、get_evidence。默认 search/关系检索从索引返回可筛选紧凑摘要、状态、角色/条件与定位，不默认下载所有完整正文；get_knowledge 对用户选择的命中读取固定有效行及必要 Content，get_evidence 按需分页。名字为拟议 SDK 接口；M2 定义最小真实 API。先精确 ID、原生资源/slot、名称/别名及固定词匹配；稳定排序，未识别语义不猜。批量、过滤、分页按需，不强制向量库或复杂自然语言推理。
+| 接口 | 语义 |
+| --- | --- |
+| find_modpack / open_pack / open_view | 发现与打开固定目标 |
+| resolveName(name, options) | 名称/别名精确发现，返回对象或直接知识候选，不展开关联知识 |
+| resolveObject(coordinate) | 完整对象键、解析/存在提示、方向入口 |
+| getObjectRelations(object, relationKind, options) | 关系、可筛选摘要/参与项、稳定分页 |
+| searchKnowledge(query, options) | ID/slot、直接知识标题或声明支持的搜索模式 |
+| getKnowledge(reference, options) / getEvidence | 验证固定命中，按需行/正文/证据 |
 
-## 3. 结果语义
+recipesByInput/Output 可为对象关系便利方法，input 支持已编译集合有界合并；subject/relations、find_resources 可封装对象接口，无旧签名义务。名称、provider/变体不确定先候选消歧。句柄绑定固定实例/Release/View/manifest 和完整键，不能是任意 URL。仅承诺已声明模式，不承诺任意 NLP 或全文检索。
 
-| 维度 | 初始含义 |
+## 3. 结果
+
+| 维度 | 含义 |
 | --- | --- |
 | execution | ok / retriable_error / invalid_request / integrity_error / unsupported / retired / withdrawn / unavailable |
-| existence | found / confirmed_absent / unknown（对应明确 claim_kind/domain） |
-| state | selected / masked / conflict / reference（投影状态） |
+| existence | found / confirmed_absent / unknown（具体 claim_kind/domain） |
+| state | selected / masked / conflict / reference |
 | applicability | confirmed / statically_resolved / inferred / baseline_only / unknown / not_applicable |
 | impact | none_known / potential / changed |
-| coverage | complete / partial / unknown / not_applicable（领域及观察层次） |
-| completeness | complete / partial / truncated（本次查询，非游戏覆盖） |
+| coverage | complete / partial / unknown / not_applicable |
+| completeness | complete / partial / truncated（查询非游戏覆盖） |
 | pagination | next_cursor 或 null |
 
-按需返回 scope_match、冲突候选、证据方法及范围；不要求每维度都独立持久化。结果包含来源 instance、Release、View/manifest、实际 MC/包版本、模式、slot/knowledge ID、来源及固定文档/必要证据定位；搜索只返回摘要，明确 detail_available/continuation 等续读状态，不能把摘要省略字段当实际缺失。配方角色/概率、条件单元及关键状态必须可辨。默认选定/预测/推定明确分组，可过滤仅确认；masked、baseline/reference、unknown、conflict 可见但非已确认实际事实。declaration confirmed 不代表 effective_behavior confirmed。精确未命中、外站/peer 失败、预算截断、旧包退役均不自动 confirmed_absent；只有足够命题级证据/完整有限域可否定。返回错误及部分结果不混入损坏对象。外部资料是独立参考结果。
+对象发现非存在证明；仅引用不证明注册。结果含固定来源、View/manifest、版本/模式、知识 ID/slot/row_hash（或可展开固定引用）、摘要/参与位置、角色/数量/概率/条件、状态、来源及固定文档/详情定位。明确续读，缺字段不代表事实缺失。declaration confirmed 非实际行为 confirmed；诊断及正向分离。未命中、截断、网络失败不是 confirmed_absent，需具体否定证据或完整有限域。损坏对象不混入成功结果。
 
-## 4. 有界读取
+## 4. 读取与预算
 
-索引分片、posting 分页、直接 Effective Row / Content block 定位见 STATIC-INDEX；search 的索引页自带紧凑摘要，get 才读取所选详情，证据另按需。合并批量请求及缓存，避免逐条串行 JOIN。例如 20 个分散的 384 KiB 数据块需 7.5 MiB，仅取摘要不得产生这种读取放大；批量 get 按实际字节/请求预算逐批返回，非一次保证全详情。缓存已验证字节按哈希；语义/资源解析按固定实例、Release/View/manifest 与键隔离。默认搜索摘要 20 条/页、最多 100（详情批量另按预算）；每次 search/get 初始软目标 12 次静态请求/1 MiB 解码字节，硬停止 32 次/4 MiB/10 秒（可配置实验值）；关系深度 2/100 节点。发现、目录重验证、重试、预取均纳入总预算并单独报告。P2 先选择一个实例而非向所有 peer 扇出；超限 partial/truncated 及可继续游标/明确下一步；已编译集合关系只做有限查找/合并与去重。游标固定上下文、归一化查询、过滤、稳定排序、未消费位置（多源关系需保留有界合并状态），不允许任意 URL；分页只在成功返回/确定过滤完成的结果后推进，不跳过尚未返回的命中，不反复产生同一空页。遇单项无法在硬预算内取回，返回明确的预算超限原因及更小详情分页/细化条件（execution/完整性仍用 §3 状态），不发无法推进的相同游标；合并集合 posting 时若无法有界地确定全局下一排序项，可提供明确不完整的分组结果或要求缩小查询，不声称全局排序/分页已完整；不能保证任意大完整合并在单次预算内完成。旧游标失效要求新会话。不因远程失败退回另一来源并冒充原答案。
+默认共享知识页、去重读取及缓存；优先体积/构建耗时，允许更多有界 GET、定位跳转、摘要传输，不为减少读取而大量复制摘要。普通搜索不默认逐条读完整 Row/Content；getKnowledge 验证固定 View 成员、展开 row_hash 和 content_hash。缓存字节按 hash，语义按固定上下文及布局隔离。
 
-## 5. 普通网页与 LLM
+默认请求20条、最大100；预算内可返回较少条和续读。初始软观察值12 GET/1 MiB 解码字节，不作为淘汰高压缩布局的强制目标。单操作初始硬停止32 GET/4 MiB/10秒，明确安全上限和测试后可配置调整，不无限提高。目录、定位、摘要、解码、预取/并发/重试计入；发请求前检查剩余预算，缓存解析也受内存/时间限制。open/发现、关系、名称→关系全链路、单/批详情分别报告。关系深度初始2/100节点，集合扇出超限分组。
 
-L1 为必需的 llms.txt、可索引 HTML 目录、固定语义导航和直接有效摘要（STATIC-INDEX）；从任意已知实例目录选择目标包，然后读目标包版本/主题或名称索引，直接获得实际短结论、状态、来源，按需读共享长文档和外部链接。普通 HTML 从目录进入目标包高频名称/主题分片，避免额外分类跳；固定摘要可包含旧知识修订，即使包发行版相同也须提供核对当前知识入口，回答当前问题先核对；旧引用仍保持固定。无需 JS/哈希计算，不要求 LLM 自行合并默认与覆盖。3–5 次访问是典型目标而非保证；普通网页模型可能不能联网、跟随链接或读取完整页面，可复制上下文作为替代。L2 为必需的 Read SDK 静态读取及互联定位；L3 为可选本地 MCP/工具适配。LLM Retrieval 只读，Authoring 独立提案；外链标题不是已读正文。
+关系按 row_hash、候选按声明完整键稳定排序，行内参与项归组。游标绑定实例/Release/View/manifest、键、方向、过滤/排序和未消费位置。只推进返回或确定过滤的项；不跳过/重复/无限相同空页。单项无法预算内取得须明确限制/缩小查询或详情分页。多集合仅有界证明全局顺序才全局分页，否则分组及各续读并标部分。远程失败不换来源冒充。
+
+## 5. 网页与 LLM
+
+L1 必需 llms.txt、可索引目录、固定对象/知识 HTML；名称发现后直接读有效获取、用途、诊断、条件及普通链接，无 JS/哈希计算/客户端继承。玩家与普通网页 LLM 共用唯一知识正文/URL，Rspress Default 不变。引用固定页，核对当前修订；模型联网/跟随链接另测。L2 必需 Read SDK；L3 可选 MCP/CLI。Retrieval 只读，Authoring 独立提案；外链标题不是已读内容。典型3–5跳为目标。
 
 ## 6. 验收
 
-同一输入的结构化/HTML 结论、无 JS 典型检索、名称与集合关系、精确版/来源消歧、两个独立实例互联及失效、未知/争议/截断、旧发布固定/旧包退役、超大 posting 游标与损坏块；分别报告 cold/warm search 和单条/批量 get 请求、下载字节、延迟、游标推进、导航跳数及文件数；M2 提前用 10万–100万有效行代表负载测分散块、集合、大 posting、中文别名、魔改及旧文档路径。模型联网及检索成功率另行测试。
+重名/无边/多元关系/集合/诊断、分散摘要/高度数、预算及分页、损坏、跨 View 与实例、HTML；冷/热、全链路及分页完成一组结果的总 GET、解码/传输字节、延迟、错误、样本及分位数。体积与构建优先选型见 ROADMAP。

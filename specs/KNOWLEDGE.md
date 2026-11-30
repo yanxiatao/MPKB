@@ -1,6 +1,6 @@
 # MPKS 最小知识模型
 
-版本：0.4.1-draft；逻辑字段示例，M1 固定正式 Schema。源以 Git commit 固定，不再要求 Record/Content/Binding/ChangeSet 等七类独立持久化对象和父修订链。
+版本：0.5.0-draft；逻辑字段示例，M1 固定正式 Schema。源以 Git commit 固定，不再要求 Record/Content/Binding/ChangeSet 等七类独立持久化对象和父修订链。
 
 ## 1. 源数据及发布投影
 
@@ -15,7 +15,7 @@
 
 以上是结构而非六套存储系统。Source manifest 固定分批数据、类型与环境清单；证据可按需引用，不能强制每条记录一个文件。Git 历史用于修订及审核；独立内容哈希仅用于规范化去重、预期前态、完整性。稳定 ID 不由正文哈希派生。
 
-发布 View 是固定目标环境的有效投影，包含槽位、选中内容/来源 ID、解析资源、适用性、证据、未知影响及覆盖。可同时保留冲突候选及屏蔽说明。Release 固定各 View 与物理资产；无可变查询写入，不能反推生成产物为源。发布以共享 Content Block、紧凑 Effective Row 和 Index Projection 为基本物理形态（STORAGE/STATIC-INDEX）；相同 payload 只存一份可共享正文，目标环境、命题、状态、条件及证据按有效行或公共字典固定，不误以正文哈希代替有效行身份。
+发布 View 是固定目标环境的有效投影，包含槽位、选中内容/来源 ID、解析资源、适用性、证据、未知影响及覆盖。可同时保留冲突候选及屏蔽说明。Release 固定各 View 与物理资产；无可变查询写入，不能反推生成产物为源。发布以共享 Content、Effective Row、类型化对象/名称/身份索引、混合邻接、共享摘要和唯一 HTML 为物理投影（STORAGE/STATIC-INDEX）；相同 payload 只存一份可共享正文，目标环境、命题、状态、条件及证据按有效行或公共字典固定，不误以正文哈希代替有效行身份。
 
 ## 2. 最小记录
 

@@ -27,3 +27,5 @@ python -m tools.repo_survey --repo /path/to/Enigmatica6 --commit edf25e0f50ce6b8
 ```
 
 脚本仅运行 git ls-tree，统计 blob 文件数、字节、唯一 blob 数和特定路径；无需 checkout。报告中的少量清单观察另由固定 commit 文件读取取得。实际安装 JAR 统计继续使用 tools.survey（无需启动 Minecraft）。不自动获取或发布真实游戏数据。
+
+0.5.0 新基准按 [ROADMAP](../specs/ROADMAP.md) 增加高基数对象、稀疏关系、任务/多方块、别名和完整流程；上述调查仅为历史静态观测，不推断真实知识数。

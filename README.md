@@ -2,16 +2,13 @@
 
 Minecraft Modpack Knowledge Base — 面向玩家和 LLM 的静态整合包知识库框架。
 
-当前架构：**0.4.1-draft**。已实现 M1，并推进 M2 静态纵向闭环（本地合成数据），不收录真实整合包，不启动 Minecraft，不调用模型，也不部署线上服务。
+当前目标架构 **0.5.0-draft**：[规范](specs/README.md) 采用分片式类型化对象索引、名称发现、混合邻接、共享知识页和磁盘辅助构建。以体积和构建时间为主，兼顾有界读取。无旧架构兼容义务。当前 M1/M2 代码仍为待重构原型，未实现或验证 0.5.0；暂无真实整合包知识及生产部署。
 
-- 保留不同 Minecraft 版本；整合包默认仅支持当前受支持发行版。
-- 原版/Mod 通用知识与整合包覆盖分离；明确证据、命题、适用性和未知影响。
-- 单人部署优先，支持独立 Fork；后续采用轻量静态实例互联。
-- 继续使用原来的 **Rspress 2 Default 官方主题**，不更换主题或自定义布局。旧预览数据、编译器、SDK、查询组件及部署工作流已清理。静态查询 SDK 与有效知识文档进入 M2；Rspress 查询应用仍在 M4 重建。
+保留不同 MC 版本，每包默认当前受支持发行版；基础知识与包覆盖分离，明确证据和未知影响。单人部署、独立 Fork、轻量静态实例互联。继续使用 **Rspress 2 Default 官方主题**，玩家与普通网页 LLM 共用唯一固定 HTML 正文及 URL。
 
-## 开发
+## 开发与规范
 
-要求 Python 3.12、Node.js 22。
+要求 Python 3.12、Node.js 22。当前可运行原型：
 
 ```sh
 python -m pip install -r protocol/requirements.txt
@@ -20,16 +17,10 @@ bash tests/run.sh
 npm run site:build
 ```
 
-前端仅为开发状态页面，静态输出在 site-build/；无需旧数据、旧 SDK 或旧存储映射。可以使用任意普通静态服务器预览。
+- [架构规范](specs/README.md) / [构建规范](specs/BUILD.md) / [路线图](specs/ROADMAP.md)
+- [当前 M1 协议实现](protocol/README.md) / [Schema](protocol/mpks.schema.json)
+- [当前原型状态](core/README.md) / [历史性能基线](https://github.com/yanxiatao/MPKB/actions/runs/46491498345)
+- [139 个合成验收场景](specs/examples/scenarios.json)（非已执行测试）
+- [真实包仓库调查](research/README.md)
 
-## 知识协议
-
-- [M1 实现与使用](protocol/README.md)
-- [JSON Schema](protocol/mpks.schema.json)
-- [架构规范](specs/README.md)
-- [开发路线](specs/ROADMAP.md)
-- [119 个语义验收场景](specs/examples/scenarios.json)（不是已执行测试）
-
-测试包括 Python 语义正反例与 Python/JS RFC 8785 安全整数子集交叉向量。GitHub Actions 运行协议测试和原主题的静态构建。[M2 本地闭环与运行方式](core/README.md)：固定 Git 知识源、有效视图、静态双索引、Read SDK、本地发布/回滚、直接 peer 发现。当前不提供生产部署；完整容量基准、跨 origin 浏览器验收、真实 Analyzer、LLM 检索仍待完成。
-
-旧原型保存在 Git 历史，不要求迁移或兼容；此仓库暂不包含可用的线上部署流程。既有线上服务不会因清理仓库而自动删除。
+此提交仅更新目标规范、验收场景及说明，未替换运行代码。新实现阶段直接清理旧格式/SDK，不做迁移；当前 CI 仍测试原型。现有线上服务不会因仓库修改自动删除。

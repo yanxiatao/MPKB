@@ -1,6 +1,6 @@
 # MPKB 轻量实例互操作
 
-版本：0.4.1-draft。每个实例独立维护、独立构建和发布；互联可关闭。无中央注册、跨实例实时知识依赖、权威分区、签名网络、分布式事务或动态代理。多静态托管节点属于同一个实例，不是独立 peer。
+版本：0.5.0-draft。每个实例独立维护、独立构建和发布；互联可关闭。无中央注册、跨实例实时知识依赖、权威分区、签名网络、分布式事务或动态代理。多静态托管节点属于同一个实例，不是独立 peer。
 
 ## 1. 公开发现入口
 
@@ -86,7 +86,7 @@ P1/P2 为基础目标；不要求自动全网发现。P3 可以先用普通固�
 
 ## 4. LLM 发现路径
 
-每站 llms.txt、HTML 首页、整合包目录、普通互联链接提供相同的发现信息；有可索引标题/别名、HTML sitemap 分片及可见链接（搜索引擎是否收录不保证）。从任一已知入口优先查询本地聚合路由（必要时分页），再选定目标包，再按 STATIC-INDEX 的有效摘要导航，避免遍历所有实例。llms.txt 是导航提示，不是强制 LLM 协议。未联网、无入口、无查询工具的模型无法凭空发现实例。可选 MCP/CLI 调用 find_modpack/open_pack/search_knowledge/get_knowledge/find_resources 等只读方法，共用 Read SDK，不要求动态后端。
+每站 llms.txt、HTML 首页、整合包目录、普通互联链接提供相同的发现信息；有可索引标题/别名、HTML sitemap 分片及可见链接（搜索引擎是否收录不保证）。从任一已知入口优先查询本地聚合路由（必要时分页），再选定目标包，再按 STATIC-INDEX 的有效摘要导航，避免遍历所有实例。llms.txt 是导航提示，不是强制 LLM 协议。未联网、无入口、无查询工具的模型无法凭空发现实例。可选 MCP/CLI 调用 find_modpack/open_pack/resolveName/resolveObject/getObjectRelations/searchKnowledge/getKnowledge 等只读方法，共用 Read SDK，不要求动态后端。
 
 llms.txt 由当前路由及站点配置生成；只需短入口与查询提示，不包含全部知识正文。以下为合成示例：
 

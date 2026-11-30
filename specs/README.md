@@ -1,6 +1,6 @@
 # MPKB 规范索引
 
-当前目标架构：0.4.1-draft。单人部署为主，1–100 包/实例；可 Fork 独立部署与轻量实例互联。不同已收录 MC 版本独立保留，每包默认当前受支持版本。旧原型及草案无兼容/迁移要求。0.4.1 为深度审计收敛修订，保留 28 项约束和五种职责；以下为当前设计基线，不代表已实现。
+当前目标架构：0.5.0-draft。单人部署、1–100 包/实例、独立 Fork 与轻量静态互联。不同 MC 版本保留，每包默认当前受支持发行版。无旧架构/协议/SDK/物理格式兼容或迁移义务；以下为目标设计，不表示已实现。
 
 | 规范 | 职责 |
 | --- | --- |
@@ -14,9 +14,10 @@
 | [OFFLINE-ANALYSIS.md](OFFLINE-ANALYSIS.md) | 离线优先生产、缓存、报告与安全 |
 | [CHANGE-DETECTION.md](CHANGE-DETECTION.md) | 机制指纹、差异与未知影响 |
 | [EXTERNAL-RESOURCES.md](EXTERNAL-RESOURCES.md) | 跨版本 Wiki、教程、视频、证据 |
-| [STATIC-INDEX.md](STATIC-INDEX.md) | Content/Row/机器摘要、固定 HTML 修订路径与导航 |
-| [STORAGE.md](STORAGE.md) | 物理三投影、容量模型、分批构建及归档 |
-| [QUERY.md](QUERY.md) | search/get、固定范围、预算及 LLM |
+| [STATIC-INDEX.md](STATIC-INDEX.md) | 类型化对象、三查询根、混合邻接、共享摘要及统一 HTML |
+| [STORAGE.md](STORAGE.md) | 体积与构建优先、物理投影、复用及容量 |
+| [BUILD.md](BUILD.md) | 磁盘辅助编译、有界逻辑 View 哈希、双向语义验证 |
+| [QUERY.md](QUERY.md) | 名称发现、对象关系、知识详情、固定范围及预算 |
 | [PUBLISHING.md](PUBLISHING.md) | 单实例多节点一致发布、串行写入、回滚和撤回 |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Fork、静态托管和容量预检 |
 | [INTEROP.md](INTEROP.md) | 静态实例发现、来源许可、目录预算及可选导入 |
@@ -24,4 +25,4 @@
 | [REVIEW-RESOLUTION.md](REVIEW-RESOLUTION.md) | 评审取舍及现行基线 |
 | [examples/README.md](examples/README.md) | 合成语义场景 |
 
-核心在无 MC、模型、peer 或外站访问情况下可独立构建、查询；远程实例仅是独立可选来源。以 ARCHITECTURE 的强制原则及各专项规范为准。JSON/HTML 示例均为合成草案；M1/M2 固定实际 Schema 和测试，不能当已实现协议。旧原型已从当前代码树移除，历史保留于 Git；不提供兼容目标。[M1 实现契约](../protocol/README.md) 记录当前正式字段和最小实现边界。此前完整联邦设计由 Git 历史保留，不是当前规范。
+核心在无 MC、模型、peer 或外站时可独立构建、查询。以 ARCHITECTURE 及专项规范为准；M2-R1–R6 固定并验证实际实现。旧设计保留于 Git 历史，当前原型尚待重构；[代码状态](../core/README.md)。所有场景为合成设计，不代表已执行测试。
