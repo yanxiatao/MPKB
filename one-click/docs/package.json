@@ -1,0 +1,13 @@
+{
+  "name": "mpkb-docs-00",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "python3 build.py",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

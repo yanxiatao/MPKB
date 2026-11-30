@@ -2,6 +2,23 @@
 
 > 0.1 Preview · 静态优先的多整合包版本化知识库。当前所有数据均为虚构的测试 fixture，不能作为 E6E 或任何真实整合包的攻略使用。
 
+## Cloudflare 一键部署（四个独立节点）
+
+按表格顺序点击四个按钮，使用同一个 Cloudflare 账户并保留默认 Worker 名称。选择 Workers Free。四个项目均为 assets-only，无运行时 Worker 脚本。
+
+| 节点 | Worker 名称 | 部署 |
+|---|---|---|
+| 1. 知识数据块 | `mpkb-data-00` | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fyanxiatao%2FMPKB%2Ftree%2Fmain%2Fone-click%2Fdata) |
+| 2. 快照与查询索引 | `mpkb-index-00` | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fyanxiatao%2FMPKB%2Ftree%2Fmain%2Fone-click%2Findex) |
+| 3. LLM 静态文档 | `mpkb-docs-00` | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fyanxiatao%2FMPKB%2Ftree%2Fmain%2Fone-click%2Fdocs) |
+| 4. 玩家主站 | `mpkb-web` | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fyanxiatao%2FMPKB%2Ftree%2Fmain%2Fone-click%2Fweb) |
+
+如部署界面要求填写构建设置：构建命令为 `npm run build`，部署命令为 `npx wrangler deploy`；对应根目录为 `one-click/data`、`one-click/index`、`one-click/docs`、`one-click/web`（若已选中子目录，无需重复填写）。每个模板自带完整构建源码。
+
+四个节点部署完成后，访问 `https://mpkb-web.<account>.workers.dev/`。主站自动从生产地址推导同账户的其他节点，不需手填 API Token。LLM 可直接访问 `https://mpkb-docs-00.<account>.workers.dev/llms.txt`。如需要主站 llms.txt 包含绝对链接，或使用自定义域名，在主站构建环境设置 `CF_WORKERS_SUBDOMAIN` 为账户子域名，再重新部署。
+
+四个入口使用同一份演示快照；跨节点更新时应先部署 data、index、docs，最后部署 web。更新主源码后运行 `python scripts/prepare_deploy_buttons.py` 同步部署模板。初版仍不支持自动保留历史资产，不要用于覆盖正式历史知识库。
+
 ## 初版功能
 
 - Python 编译器：从完整版本快照生成内容哈希数据块、跨整合包/跨版本记录级去重、独立索引、固定版本文档。
