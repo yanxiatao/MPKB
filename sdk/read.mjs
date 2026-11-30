@@ -16,7 +16,7 @@ function format(x,f){if(!x||x.format!==f)fail("unsupported format: "+f,"unsuppor
 function localURL(s){const u=new URL(s);return u.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(u.hostname)}
 function validateURL(value,allowLocal=false){
   let u;try{u=new URL(value)}catch{fail("invalid URL","invalid_request")}
-  if(u.username||u.password||u.hash||u.search||!(u.protocol==="https:"||allowLocal&&localURL(u.href)))fail("unapproved URL","invalid_request");
+  if(u.username||u.password||u.hash||u.search||u.pathname.includes("%")||!(u.protocol==="https:"||allowLocal&&localURL(u.href)))fail("unapproved URL","invalid_request");
   return u
 }
 function budget(opts={}){
@@ -67,6 +67,7 @@ export class Client{
   }
   async json(url,b){return loads(await this.bytes(this.approved(url),b))}
   async asset(loc,b,session){
+    if(Date.now()>=b.deadline)fail("time budget","limit");
     if(!loc||!pathOK(loc.path)||!validHash(loc.hash)||!Number.isSafeInteger(loc.bytes)||loc.bytes<1||loc.bytes>1024*1024||!Object.hasOwn(session.nodes,loc.node))fail("invalid locator");
     const root=session.nodes[loc.node],url=this.approved(loc.path,root);
     if(url.origin!==root.origin||!url.pathname.startsWith(root.pathname))fail("asset escaped node");
@@ -168,7 +169,7 @@ class Session{
     if(offset>entry.count)fail("cursor out of range","invalid_request");
     // Filter within scanned results and advance even across filtered entries.
     const raw=await this.posting(entry,offset,limit,b);
-    const hits=opts.confirmedOnly?raw.filter(h=>h.summary.applicability==="confirmed"):raw;
+    const hits=(opts.confirmedOnly?raw.filter(h=>h.summary.applicability==="confirmed"):raw).map(h=>({...h,context:this.context()}));
     const next=offset+raw.length;
     if(next<entry.count&&!raw.length)fail("posting cannot advance");
     return {hits,total:entry.count,next_cursor:next<entry.count?{key:cursorKey,offset:next}:null,completeness:next<entry.count?"partial":"complete"}
@@ -215,6 +216,7 @@ class Session{
     try{
       // Only fixed locators in a verified index hit should be supplied. Hash
       // validation protects bytes, not a caller's arbitrary choice of a row.
+      if(!hit||!eq(hit.context,this.context()))fail("hit belongs to another fixed view");
       const t=hit.target;
       if(hit.row_hash!==t.row_hash)fail("hit identity");
       const block=format(await this.client.asset(t.block,b,this),"mpkb-rows/1");
