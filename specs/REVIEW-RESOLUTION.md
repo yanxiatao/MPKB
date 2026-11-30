@@ -1,42 +1,20 @@
-# 架构评审修订追踪
+# MPKB 架构评审修订追踪
 
-基线：dd81553222b715aa1c06f8adf9f711eb0e5efca3；原评审修订目标：0.2.0-draft。下表为设计层解决方案，不表示实现/性能已验证。
+本版 0.4.0-draft 取代 0.3.0-draft（基线 fdf3ed2cfa829c4901ac6082b6a9b114f617156f）。旧版评审和重型联邦方案可在 Git 历史查看，不再构成现行强制约束。
 
-| 评审项 | 修订措施 | 规范 | 实现闸门 |
-| --- | --- | --- | --- |
-| P0-1 对象过度拆分 | 七类核心对象，逻辑分离物理聚合 | KNOWLEDGE / STORAGE | M1/M2 |
-| P0-2 跨包身份与去重冲突 | 上下文资源坐标、稳定逻辑 ID、固定资源映射 | IDENTITY | M1/M2 |
-| P0-3 环境爆炸/未知碰撞 | Pack Release、Profile、Observation 三层 | SCOPE | M1/M2 |
-| P0-4 多值事实与唯一性 | 来源身份/冲突键、基数与条件语义 | TYPES / KNOWLEDGE | M2/M3 |
-| P0-5 Binding 并发丢失 | ChangeSet、源根 CAS、逐目标状态哈希、重放 | REPOSITORY | M2/M3 |
-| P0-6 权威源未落实 | 固定 Git 源、分批持久数据、可重建工作状态、恢复 | REPOSITORY | M2 |
-| P1-7 更新写放大 | 追加块、固定定位、分页、压实规划 | STORAGE | M4 |
-| P1-8 历史与容量 | 游戏/修订/发布分层保留、可达性、撤回 | PUBLISHING | M4 |
-| P1-9 文档爆炸 | 聚合正文、分层词典、稳定锚点、字节预算 | STORAGE / QUERY | M2/M4/M5 |
-| P1-10 跨节点发布 | current → 固定 Release、并集发布、验证、恢复 | PUBLISHING | M2/M4 |
-| P1-11 类型 DSL 风险 | L1 Schema、有限 L2 声明、可选受信 L3 | TYPES | M1/M2 |
-| P1-12 规范化陷阱 | 严格解析、业务规则先行、成熟 JCS 与 golden vectors | IDENTITY | M1 |
-| LLM 独立性及网页检索 | 生产/查询独立，L1/L2/L3 能力，简化贡献 | ARCHITECTURE / REPOSITORY / QUERY | M2/M5/M6 |
-| P2 过度设计 | 模块化单体、三个变更原语、简单条件、延后高级能力 | ARCHITECTURE / ROADMAP | 全程 |
-| 开发顺序 | 先最小纵向闭环，再规模化与治理完善 | ROADMAP | M2 |
-
-额外明确的设计决策：初期 Git 分批知识源 + 可选 SQLite 工作数据库；源根不一致保守拒绝而非自动 rebase；物理归档与权威源分离；M2 默认热保留两个 Release 及拟定七天支持窗口；初始块及查询预算仅为可调整实验参数；公开签名/认证策略需在正式发布前确定并测试。具体库、Schema、长期归档介质和最终阈值待后续实测。未运行新协议测试，未部署。
-
-
-## 0.3.0-draft 统一修订
-
-基线：5ba20f8cb77badb0ebcab8263429d748943c323b。前述评审措施保留其目标，但以下契约替代旧 Profile 源绑定和历史版本策略。以 0.3.0-draft 规范正文为准，不为旧架构实现迁移/兼容层。
-
-| 讨论事项 | 设计调整 | 规范 |
+| 审查项/需求 | 本版取舍 | 规范 |
 | --- | --- | --- |
-| MC/Mod 机制共享 | 按 MC 版本的通用 Mod Layer；目标组合固定；Mod 精确版本例外按包有效机制，delta 可选 | LAYERS / SCOPE |
-| 源绑定重复及覆盖 | Layer 源绑定 + Snapshot 有效投影；明确覆盖关系、前态、屏蔽/恢复、冲突 | KNOWLEDGE / LAYERS / REPOSITORY |
-| 离线分析成本 | 全局内容/规则缓存、Fast/Deep、有限静态解析、Verify 可选 | OFFLINE-ANALYSIS |
-| 版本变更检测 | 指纹和覆盖证据、不确定影响传播，未发现变化不等于未变 | CHANGE-DETECTION / SCOPE |
-| MC 历史与包历史分离 | 长期保留 MC 基线、默认当前包发行版、短期发布及审计/依赖保留 | PUBLISHING / STORAGE |
-| 社区 Fork、跨账户 | 独立/分区/镜像，authority 与托管分离，固定目录/发布依赖、保留责任、故障降级 | FEDERATION / DEPLOYMENT / QUERY |
-| 静态容量 | 共享索引及文档、稳定节点分配、真实资产并集预检；100 包工程/500 包压力目标 | STORAGE / DEPLOYMENT |
-| 外部知识 | 独立链接资源类型、适用版本/语言/主题、证据分离、可选检查、不镜像媒体 | EXTERNAL-RESOURCES / TYPES / QUERY |
-| 架构重建 | 不考虑旧草案、API、Schema、代码及发布格式兼容 | ARCHITECTURE / ROADMAP |
+| 实际规模、单人维护 | 1–100 包，模块化单体，Git 权威源，简化为 28 项约束 | ARCHITECTURE / ROADMAP |
+| 源身份与覆盖 | 项目/发行系列/构件分离、类型槽位与稳定 ID 分离；合法多值 | IDENTITY / TYPES / LAYERS |
+| 任意继承复杂性 | 三主要层，固定基础候选 + 一次 add/replace/mask；撤销覆盖通过源修改 | LAYERS |
+| 声明/实际行为混淆 | 明确 claim_kind，静态预测为方法+适用性；覆盖领域独立 | KNOWLEDGE / SCOPE |
+| 事务、历史膨胀 | Git 提交/PR/校验和确定性导入，取消独立 ChangeSet、父修订链与重放账本；历史引用不强制在线 | REPOSITORY / PUBLISHING |
+| 离线分析 | 默认文件/机制组、缓存/适配能力、证据和未知影响，M3 优先；深度/运行时可选 | OFFLINE-ANALYSIS / CHANGE-DETECTION |
+| 游戏及包版本 | 保留 MC 基础、当前包有效机制和仍需的 Mod 例外；不强制旧包在线，短期发布回滚独立 | SCOPE / PUBLISHING |
+| 多个 MPKB | 每个 Fork 独立；P1/P2 静态发现和选定实例只读；可选 P3 固定导入，P4 后置；取消联邦权威、保留承诺及签名网络 | INTEROP / DEPLOYMENT |
+| 存储与索引 | 先全量有效索引、分块/正文复用；按域增量，差异索引仅实测需要 | STORAGE / STATIC-INDEX |
+| 网页 LLM 准确性 | 普通 HTML 路由、语义索引、有效短摘要；长文共享；不让模型重算继承 | QUERY / STATIC-INDEX |
+| 外部知识 | 全局参考资源记录+独立关联范围；链接与事实证据分开 | EXTERNAL-RESOURCES |
+| 容量 | 完整短摘要独立计费，1/10/100 包负载、实际发布并集与归档 | STORAGE / DEPLOYMENT |
 
-新增设计风险的处理：外部依赖保留不能靠本地 GC 猜测；未授权覆盖只作用于本分区组合；跨节点固定依赖可验证；外站失效不阻断内部静态构建；共享索引不得泄漏另一环境适用性。精确 Schema、长期归档、认证实现、容量参数及真实分析覆盖仍待实现实测。
+安全与版权不因精简取消：受信 Git 构建、不可信输入隔离、HTTPS origin 信任边界与完整性校验、请求预算、撤回优先、许可及来源追踪。明确不考虑旧架构兼容。本次确定设计约束和拟议格式，实际 Schema、性能、LLM 检索效果与平台限制尚待实现/实测；不部署。

@@ -1,28 +1,27 @@
 # MPKB 规范索引
 
-状态：0.3.0-draft（分层、离线优先、联邦与外部资源统一基线）。目标 MPKS 0.3.0-draft。架构重建期间不考虑旧原型及旧草案历史兼容，允许直接替换代码、格式、Schema、SDK、部署模板；不开发迁移器/双轨。新协议未实现，游戏版本区分和新架构自身的发布回滚仍需保留。
+当前目标架构：0.4.0-draft。单人部署为主，1–100 包/实例；可 Fork 独立部署与轻量实例互联。不同已收录 MC 版本独立保留，每包默认当前受支持版本。旧原型及草案无兼容/迁移要求。以下为当前设计基线，不代表已实现。
 
 | 规范 | 职责 |
 | --- | --- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 五核心模块与 48 项架构原则 |
-| [KNOWLEDGE.md](KNOWLEDGE.md) | 七类核心持久化对象、源绑定与有效投影 |
-| [LAYERS.md](LAYERS.md) | 原版、Mod 通用、联动、包差异及组合 |
-| [SCOPE.md](SCOPE.md) | MC 版本、Profile、适用性、证据、覆盖 |
-| [IDENTITY.md](IDENTITY.md) | 资源/变体/集合、身份、跨分区引用及 JCS |
-| [TYPES.md](TYPES.md) | 通用类型及扩展、安全和业务语义 |
-| [EXTERNAL-RESOURCES.md](EXTERNAL-RESOURCES.md) | 外部 Wiki、教程、视频、文档、引用及检索 |
-| [REPOSITORY.md](REPOSITORY.md) | 权威分层源、授权、原子事务及恢复 |
-| [OFFLINE-ANALYSIS.md](OFFLINE-ANALYSIS.md) | 可选离线 Analyzer、缓存、报告契约 |
-| [CHANGE-DETECTION.md](CHANGE-DETECTION.md) | 机制指纹、影响与继承证据 |
-| [STORAGE.md](STORAGE.md) | 多级复用、分块、索引、容量及归档 |
-| [PUBLISHING.md](PUBLISHING.md) | 固定发布、保留、回滚与撤回 |
-| [FEDERATION.md](FEDERATION.md) | 联邦身份、目录、依赖、保留责任和信任 |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | 独立、分区、镜像部署 |
-| [QUERY.md](QUERY.md) | 只读会话、基线/包、资源目录、L1–L3 |
-| [ROADMAP.md](ROADMAP.md) | 纵向验收、阶段闸门及待定事项 |
-| [REVIEW-RESOLUTION.md](REVIEW-RESOLUTION.md) | 评审问题及历次修订追踪 |
-| [examples/README.md](examples/README.md) | 合成验收场景 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 28 项约束、五种逻辑职责 |
+| [KNOWLEDGE.md](KNOWLEDGE.md) | 源知识、命题、证据、有效投影 |
+| [IDENTITY.md](IDENTITY.md) | 项目/构件身份、知识槽位、引用与哈希 |
+| [LAYERS.md](LAYERS.md) | 原版/Mod/包有限组合 |
+| [SCOPE.md](SCOPE.md) | 版本、条件、适用性与覆盖 |
+| [TYPES.md](TYPES.md) | 类型注册与扩展 |
+| [REPOSITORY.md](REPOSITORY.md) | Git 优先治理及导入 |
+| [OFFLINE-ANALYSIS.md](OFFLINE-ANALYSIS.md) | 离线优先生产、缓存、报告与安全 |
+| [CHANGE-DETECTION.md](CHANGE-DETECTION.md) | 机制指纹、差异与未知影响 |
+| [EXTERNAL-RESOURCES.md](EXTERNAL-RESOURCES.md) | 跨版本 Wiki、教程、视频、证据 |
+| [STATIC-INDEX.md](STATIC-INDEX.md) | 机器分片、HTML 语义导航与有效摘要 |
+| [STORAGE.md](STORAGE.md) | 复用、分片、容量及归档 |
+| [QUERY.md](QUERY.md) | 只读接口、固定范围、预算及 LLM |
+| [PUBLISHING.md](PUBLISHING.md) | 单实例多节点一致发布、回滚和撤回 |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Fork、静态托管和容量预检 |
+| [INTEROP.md](INTEROP.md) | 静态实例发现、跨站读取及可选导入 |
+| [ROADMAP.md](ROADMAP.md) | 实现阶段与验收闸门 |
+| [REVIEW-RESOLUTION.md](REVIEW-RESOLUTION.md) | 评审取舍及现行基线 |
+| [examples/README.md](examples/README.md) | 合成语义场景 |
 
-规范性术语见 ARCHITECTURE。核心必须能在不启动 MC、不调用模型、不访问外部网站且无公共联邦目录的情况下运行。默认保留各已收录 MC 版本；每包仅公开当前受支持发行版；仍被依赖的基础层、短期发布及必要审计依照 PUBLISHING/FEDERATION 保留。外部链接是独立参考资源而非强制外站内容依赖。
-
-各文档共同定义契约；冲突通过修订解决。JSON 片段为逻辑示例而非最终 Schema。M1 固定最小协议，M2 以合成数据/报告及两个本地静态源验证闭环，M4 规模化；LLM Authoring/Retrieval 及 Analyzer 仍为独立可选适配。旧 [原型格式](../docs/FORMAT.md) 仅是现有演示实现说明，无兼容要求。此次只改规范及合成场景，不修改运行代码或部署配置。
+核心在无 MC、模型、peer 或外站访问情况下可独立构建、查询；远程实例仅是独立可选来源。以 ARCHITECTURE 的强制原则及各专项规范为准。JSON/HTML 示例均为合成草案；M1/M2 固定实际 Schema 和测试，不能当已实现协议。现有 0.1 [原型格式](../docs/FORMAT.md) 仅为演示说明，非兼容目标。此前完整联邦设计由 Git 历史保留，不是当前规范。

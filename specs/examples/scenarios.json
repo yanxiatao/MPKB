@@ -1,6 +1,6 @@
 {
   "synthetic": true,
-  "format": "mpkb-spec-scenarios-0.3-draft",
+  "format": "mpkb-spec-scenarios-0.4-draft",
   "note": "Semantic acceptance cases for future executable fixtures; synthetic; not production schema or test results",
   "cases": [
     {
@@ -14,19 +14,20 @@
     },
     {
       "id": "content.shared",
-      "given": "Two pack snapshots compose one Mod baseline with identical typed recipes and contextual resource coordinates; effective mappings and evidence may differ.",
+      "given": "Two pack views use the same Mod base recipe with contextual resource coordinates.",
       "expect": [
-        "shared content and source layer where justified",
-        "independent effective mappings and applicability",
+        "share body and base source where justified",
+        "independent mappings, evidence and applicability",
         "no assumed semantic equivalence"
       ]
     },
     {
       "id": "scope.version",
-      "given": "Pack A 1.0 recipe consumes 2 units; Pack A 1.1 consumes 1 unit.",
+      "given": "Pack A 1.0 recipe consumes 2 units; supported Pack A 1.1 consumes 1 unit.",
       "expect": [
-        "separate active revisions by environment",
-        "both historical snapshots accessible"
+        "current pack view uses 1.1",
+        "explicit 1.0 request returns retired or unsupported by default",
+        "old fixed website release available only during retention window"
       ]
     },
     {
@@ -70,18 +71,18 @@
     },
     {
       "id": "governance.concurrent",
-      "given": "Two proposals target the same source layer binding at one base source; one is applied first.",
+      "given": "Two proposals edit the same knowledge key at one Git commit; one is merged first.",
       "expect": [
-        "second proposal rejected as stale or explicitly rebuilt",
+        "second proposal regenerated or validated against new head",
         "no silent overwrite"
       ]
     },
     {
-      "id": "governance.replay",
-      "given": "An already applied operation ID is submitted again.",
+      "id": "governance.idempotent-import",
+      "given": "The same source record, stable key and content are imported twice.",
       "expect": [
-        "idempotent result or explicit replay rejection",
-        "no duplicated revision"
+        "deterministic no-op on repeated import",
+        "no duplicate knowledge"
       ]
     },
     {
@@ -105,16 +106,17 @@
       "id": "types.extension",
       "given": "A registered synthetic extension type declares payload schema, references and index paths.",
       "expect": [
-        "core stores it without special case",
-        "old reader returns raw content plus metadata"
+        "core stores registered data without new storage system",
+        "unknown type read safely or report unsupported"
       ]
     },
     {
       "id": "derivation.stale",
-      "given": "A deterministic calculation depends on a pinned recipe revision that is replaced.",
+      "given": "A deterministic calculation depends on specific fixed input recipe content and environment which are replaced.",
       "expect": [
-        "old calculation remains reproducible",
-        "new view marks stale or recomputes"
+        "old protected result remains fixed",
+        "new view recomputes or marks stale",
+        "no self-reference to future output View"
       ]
     },
     {
@@ -164,9 +166,9 @@
       "id": "identity.provider-collision",
       "given": "Same registry/resource coordinate resolves to different providers in different confirmed profiles.",
       "expect": [
-        "both profiles can share symbolic recipe bytes",
-        "each snapshot resolves its own logical ID",
-        "context-derived caches include snapshot identity"
+        "symbolic recipe bytes may be shared",
+        "each view resolves its own provider",
+        "semantic cache includes fixed View identity"
       ]
     },
     {
@@ -195,11 +197,10 @@
       ]
     },
     {
-      "id": "governance.binding-cas",
-      "given": "One accepted change masks a source layer binding while another adds evidence; record content/revision are unchanged.",
+      "id": "governance.evidence-conflict",
+      "given": "A merged change masks a recipe while a stale proposal adds evidence without changing body.",
       "expect": [
-        "layer binding state differs",
-        "stale transaction rejected",
+        "revalidate against new Git head including evidence and scope",
         "no reactivation or evidence loss"
       ]
     },
@@ -213,18 +214,18 @@
       ]
     },
     {
-      "id": "governance.replay-mismatch",
-      "given": "Same operation ID is submitted with different normalized content.",
+      "id": "governance.changed-import",
+      "given": "A second import has same source identity but changed payload.",
       "expect": [
-        "reject operation ID reuse",
-        "do not apply second change"
+        "explicit change or conflict",
+        "not a silent duplicate or overwrite"
       ]
     },
     {
       "id": "repository.restore",
       "given": "All temporary CI state and work database are lost.",
       "expect": [
-        "fixed accepted source root and persistent source rebuild authoritative state",
+        "accepted fixed Git commit and persistent source rebuild authoritative state",
         "publication archive restored independently"
       ]
     },
@@ -275,11 +276,11 @@
     },
     {
       "id": "docs.capacity",
-      "given": "Generate docs for one million synthetic records, multiple profiles and optional languages.",
+      "given": "Generate complete effective short summaries for 1, 10 and 100 synthetic packs; include long shared text and navigation.",
       "expect": [
-        "aggregate and partition navigation/body pages",
-        "measure actual file and byte count",
-        "fail capacity check rather than truncate"
+        "aggregate by topic and byte limits",
+        "count summary, navigation and data/index separately",
+        "measure retained new-old asset union and refuse over-budget deployment"
       ]
     },
     {
@@ -292,18 +293,19 @@
     },
     {
       "id": "llm.static-l1",
-      "given": "A reader can only fetch ordinary HTML or Markdown links and cannot run JavaScript or compute hashes.",
+      "given": "A text reader cannot run JavaScript or calculate hashes and asks how to obtain steel in a modified pack.",
       "expect": [
-        "navigate by pack/profile/type/name range to bounded document",
-        "stable snapshot citation",
-        "report navigation hops and page bytes"
+        "select pack from route by alias and version",
+        "use visible name/output navigation to fixed effective summary",
+        "no manual layer recombination",
+        "measure page count and visible bytes"
       ]
     },
     {
       "id": "query.orthogonal-status",
       "given": "A bounded search returns a disputed matching statically resolved result, then exceeds its budget.",
       "expect": [
-        "found and disputed and statically_resolved and truncated coexist",
+        "found and conflict and statically_resolved and truncated can coexist",
         "no confirmed_absent",
         "continuation or explicit limit"
       ]
@@ -319,18 +321,19 @@
     },
     {
       "id": "release.hash-dag",
-      "given": "A proposed immutable snapshot refers back to the future release hash.",
+      "given": "A proposed page or View manifest refers to its own future hash or future Release hash.",
       "expect": [
         "reject cyclic hash dependency",
-        "release points to snapshot and docs without reverse hash reference"
+        "logical View/route IDs are computed before generated bytes",
+        "Release fixes physical manifest hash"
       ]
     },
     {
       "id": "scope.pinned-mapping",
-      "given": "A new snapshot changes resource mapping but shares the same recipe content with its predecessor.",
+      "given": "A new View changes resource mapping but shares recipe payload with its predecessor.",
       "expect": [
-        "older snapshot resolves old mapping",
-        "new snapshot resolves new mapping",
+        "older View resolves old mapping",
+        "new View resolves new mapping",
         "derived caches not keyed only by content hash"
       ]
     },
@@ -361,12 +364,12 @@
       ]
     },
     {
-      "id": "layers.mask-restore",
-      "given": "A pack masks a base recipe and later explicitly restores it.",
+      "id": "layers.mask-remove",
+      "given": "A pack masks a known recipe, then maintainer removes that override and rebuilds.",
       "expect": [
-        "masked recipe absent from effective indexes",
-        "restore selects fixed expected base",
-        "no accidental restoration of other branch"
+        "masked recipe excluded from positive index but diagnostic discoverable",
+        "new view reevaluates base using current fixed source and evidence",
+        "no restore operation or parent chain"
       ]
     },
     {
@@ -378,36 +381,37 @@
       ]
     },
     {
-      "id": "layers.branch-conflict",
-      "given": "Two independent dependency branches offer incompatible revisions for one target without precedence.",
+      "id": "layers.base-conflict",
+      "given": "Two base candidates supply incompatible values at the same slot and conditions.",
       "expect": [
-        "retain explicit conflict",
-        "no sorting or latest-wins"
+        "explicit conflict",
+        "no implicit priority by order or recency"
       ]
     },
     {
-      "id": "layers.cycle",
-      "given": "Two proposed layers form a dependency cycle.",
+      "id": "layers.no-chain",
+      "given": "A proposed pack override targets the output of another override rather than the fixed base candidate set.",
       "expect": [
-        "reject combination",
-        "no unbounded traversal"
+        "reject chained operation",
+        "no arbitrary inheritance engine"
       ]
     },
     {
       "id": "layers.pinned-update",
-      "given": "A shared base publishes a new revision after two pack compositions are fixed.",
+      "given": "A shared base changes in Git after two pack views have been published.",
       "expect": [
-        "old plans unchanged",
-        "new plan explicitly revalidates"
+        "old fixed views unchanged",
+        "new build checks expected candidates and evidence",
+        "affected domains rebuilt"
       ]
     },
     {
-      "id": "layers.local-override-authority",
-      "given": "A community pack uses an upstream logical target and a locally owned replacement Record.",
+      "id": "layers.local-import-override",
+      "given": "A pack imports fixed permitted base knowledge from another instance and adds a local override.",
       "expect": [
-        "only local combination changed",
-        "target and selected identity preserved",
-        "upstream write denied"
+        "import retains source and license",
+        "only local target composition changes",
+        "no remote write or online dependency"
       ]
     },
     {
@@ -500,67 +504,72 @@
       ]
     },
     {
-      "id": "retention.protected-layer",
-      "given": "Old pack snapshot retired but a shared exact-version exception remains needed by another current pack.",
+      "id": "retention.protected-base",
+      "given": "Old pack release retired but shared exact-version knowledge is needed by a current pack.",
       "expect": [
-        "retain dependency despite retirement",
-        "unreferenced old effective index may be cleaned"
+        "retain needed base content and current view references",
+        "unreferenced old indexes can be reported for cleaning"
       ]
     },
     {
-      "id": "federation.standalone",
-      "given": "Fork deploys to a distinct static origin without joining public catalog.",
+      "id": "interop.standalone",
+      "given": "Fork deploys to a distinct origin without peers.",
       "expect": [
-        "self-contained query works",
-        "no official credentials or catalog needed"
+        "self-contained offline build and static query",
+        "own instance ID and credentials"
       ]
     },
     {
-      "id": "federation.authority",
-      "given": "Fork claims official namespace and publishes unrelated replacement data.",
+      "id": "interop.source-conflict",
+      "given": "Two configured origins claim the same instance ID, or two instances support the same pack.",
       "expect": [
-        "not automatically authorized",
-        "reject or isolate community branch"
+        "isolate unconfirmed ID collision",
+        "separate sources and explicit selection",
+        "no auto merge"
       ]
     },
     {
-      "id": "federation.pinned-catalog",
-      "given": "Catalog updates one partition while a client session has fixed an older catalog and release.",
+      "id": "interop.stale-route",
+      "given": "Local cached route advertises pack version 1, remote current now supports version 2.",
       "expect": [
-        "continue fixed dependency closure",
-        "no cross-session latest mixing"
+        "revalidate remote current on open",
+        "do not silently answer version 1 with version 2",
+        "fixed query cannot mix releases"
       ]
     },
     {
-      "id": "federation.external-retention",
-      "given": "Upstream local GC sees no local reference but a current downstream release pins it.",
+      "id": "interop.import-offline",
+      "given": "A permitted fixed source export is imported and accepted, then its original instance shuts down.",
       "expect": [
-        "keep committed dependency or verified mirror",
-        "unmet promise blocks new advertising"
+        "local source and necessary references are retained",
+        "local build and query work offline",
+        "no cross-instance retention contract"
       ]
     },
     {
-      "id": "federation.mirror",
-      "given": "Primary unavailable; authorized mirror returns expected immutable bytes.",
+      "id": "interop.cors-fallback",
+      "given": "Selected peer does not expose CORS for browser SDK.",
       "expect": [
-        "verify hash and use mirror within budget",
-        "corrupt mirror rejected"
+        "provide direct site navigation",
+        "no dynamic proxy or credentials"
       ]
     },
     {
-      "id": "federation.no-mirror",
-      "given": "All authorized copies of a required partition asset fail.",
+      "id": "interop.remote-offline",
+      "given": "Selected peer unavailable; local instance and its own assets online.",
       "expect": [
-        "explicit unavailable or partial",
+        "remote unavailable or partial",
+        "local queries unaffected",
         "not confirmed_absent"
       ]
     },
     {
-      "id": "federation.catalog-trust",
-      "given": "An unauthorized publisher submits a manifest or uses an unapproved redirect.",
+      "id": "interop.safe-discovery",
+      "given": "Peer directory includes a new peer URL, unexpected instance ID, unapproved redirect or private IP.",
       "expect": [
-        "reject admission or fetch",
-        "no credential leakage"
+        "no automatic trust or recursive crawl",
+        "reject unsafe fetch or isolate source",
+        "no secret leakage"
       ]
     },
     {
@@ -601,9 +610,9 @@
       "id": "external.share-scope",
       "given": "One guide covers multiple Mods and packs with known applicability constraints.",
       "expect": [
-        "one reusable resource record",
-        "multiple typed subject associations",
-        "preserve separate applicability"
+        "one reusable resource record even across MC versions",
+        "multiple typed associations with independent ranges",
+        "no universal scope assumption"
       ]
     },
     {
@@ -621,6 +630,176 @@
         "store permitted metadata/link only",
         "do not copy video or transcript",
         "resource index included in storage budget"
+      ]
+    },
+    {
+      "id": "identity.same-slot-different-id",
+      "given": "Two contributors choose different IDs for the same reliably mapped recipe slot.",
+      "expect": [
+        "detect same slot within target and proposition",
+        "explicit replacement or conflict",
+        "no global ID merge"
+      ]
+    },
+    {
+      "id": "identity.mod-distribution",
+      "given": "Two same-name/same-mod_id JARs belong to unrelated loader ports or forks.",
+      "expect": [
+        "separate family/distribution/artifact where evidence requires",
+        "no automatic baseline sharing"
+      ]
+    },
+    {
+      "id": "layers.order-independent",
+      "given": "Shuffle base files, candidates and independent pack operations.",
+      "expect": [
+        "same selected and conflict outcomes",
+        "same normalized logical view"
+      ]
+    },
+    {
+      "id": "layers.proposition-distinct",
+      "given": "File declares 80 FE/t but effective machine behavior may be 40 FE/t.",
+      "expect": [
+        "declaration confirmation independent of effective behavior",
+        "no cross-proposition override or confirmation"
+      ]
+    },
+    {
+      "id": "retention.history-reference",
+      "given": "Current knowledge cites an old Git commit not needed for online query.",
+      "expect": [
+        "historical audit reference does not force old online assets",
+        "retain necessary source audit or cold backup"
+      ]
+    },
+    {
+      "id": "interop.route-selection",
+      "given": "Route includes local and remote pack aliases and platform IDs.",
+      "expect": [
+        "resolve by project and target version",
+        "select one instance before fetch",
+        "HTML links and SDK directory agree"
+      ]
+    },
+    {
+      "id": "interop.directory-refresh",
+      "given": "One peer adds a pack and a second peer times out during directory refresh.",
+      "expect": [
+        "update direct peer route only",
+        "stale status for failed source",
+        "local Release remains unchanged"
+      ]
+    },
+    {
+      "id": "interop.nonrecursive",
+      "given": "A trusted peer advertises its own peers and aggregated remote entries.",
+      "expect": [
+        "consume only its local entries",
+        "bounded discovery",
+        "no transitive automatic trust"
+      ]
+    },
+    {
+      "id": "index.full-key-collision",
+      "given": "Two keys share a hash prefix, and one has a huge posting.",
+      "expect": [
+        "compare full normalized key",
+        "bounded route and posting pages",
+        "no lost or mixed results"
+      ]
+    },
+    {
+      "id": "index.target-row",
+      "given": "Index points at valid block hash but wrong row with identical payload and different effective context.",
+      "expect": [
+        "validate row identity/slot and manifest",
+        "reject mismatched hit"
+      ]
+    },
+    {
+      "id": "index.mask-diagnostic",
+      "given": "An output recipe is masked and the domain has unresolved script effects.",
+      "expect": [
+        "not in positive acquisition results",
+        "output and input diagnostic accessible",
+        "unknown coverage remains visible"
+      ]
+    },
+    {
+      "id": "index.collection-membership",
+      "given": "Tag definition changes in pack while recipe body stays identical.",
+      "expect": [
+        "target membership drives input/output relations",
+        "unresolved matching flagged",
+        "shared body does not imply identical effective index"
+      ]
+    },
+    {
+      "id": "docs.effective-summary",
+      "given": "Default recipe uses 2 iron dust, pack static model predicts 4 and masks furnace alternative.",
+      "expect": [
+        "HTML directly states 4 with context and prediction status",
+        "removed route not recommended",
+        "same effective semantics as JSON"
+      ]
+    },
+    {
+      "id": "docs.alias-reuse",
+      "given": "Chinese name, English name, registry ID and Mod index link to a single summary.",
+      "expect": [
+        "same primary page/anchor",
+        "no per-alias page duplication"
+      ]
+    },
+    {
+      "id": "docs.group-pagination",
+      "given": "One output has more production routes than fit a page.",
+      "expect": [
+        "visible page ranges and fixed group navigation",
+        "all indexed routes discoverable",
+        "no implication of complete game coverage"
+      ]
+    },
+    {
+      "id": "docs.context-adjacent",
+      "given": "HTML extract contains one article but omits global header.",
+      "expect": [
+        "critical pack/condition/applicability visible adjacent to conclusion",
+        "base only link not presented as effective fact"
+      ]
+    },
+    {
+      "id": "docs.hash-reuse",
+      "given": "One domain changes while unrelated effective summaries remain byte-identical.",
+      "expect": [
+        "reuse unchanged hashed assets where possible",
+        "no global Release ID embedded in body",
+        "measure group-page churn"
+      ]
+    },
+    {
+      "id": "docs.projection-consistency",
+      "given": "HTML and machine index are generated from identical fixed effective View.",
+      "expect": [
+        "same selection, state, conditions and evidence",
+        "detect divergent rendered values"
+      ]
+    },
+    {
+      "id": "docs.size-limit",
+      "given": "Long description or a large navigation group exceeds HTML/visible byte limits.",
+      "expect": [
+        "semantic split with continuing link or explicit rejection",
+        "never omit critical qualifications"
+      ]
+    },
+    {
+      "id": "capacity.retained-union",
+      "given": "A new build fits one node alone but combined old/new protected files exceed its capacity.",
+      "expect": [
+        "stop or replan before switching current",
+        "old protected release intact"
       ]
     }
   ]

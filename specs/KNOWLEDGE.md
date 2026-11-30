@@ -1,86 +1,56 @@
-# MPKS 通用知识模型
+# MPKS 最小知识模型
 
-目标协议：0.3.0-draft。逻辑契约，不是最终 wire Schema。所有例子为合成知识。
+版本：0.4.0-draft；逻辑字段示例，M1 固定正式 Schema。源以 Git commit 固定，不再要求 Record/Content/Binding/ChangeSet 等七类独立持久化对象和父修订链。
 
-## 1. 核心对象及边界
+## 1. 源数据及发布投影
 
-| 对象 | 含义 |
+| 源结构 | 语义 |
 | --- | --- |
-| Record | 一个稳定 logical_id 的不可变修订；引用 Content、父 Record 修订及生产来源 |
-| Content | 带类型版本的不可变 payload；可以跨逻辑身份及环境共享 |
-| Binding | 一个逻辑 ID 在指定 Layer 中的权威选择/覆盖状态；含 Record 修订或屏蔽操作、证据、范围及状态 |
-| Evidence | 来源定位、原始证据摘要、环境、采集方式、公开/许可约束 |
-| ChangeSet | 待提交/已接受的原子变更集合及前置条件 |
-| Snapshot | 固定组合计划及依赖下某基线或整合包 Profile 的有效投影、资源映射、适用性及覆盖信息 |
-| Release | 固定 Snapshot 与类型注册及物理定位清单的发布根 |
+| Knowledge | 稳定 id、type/type_version、slot（可无）、payload、scope、claim_kind、证据及生产来源 |
+| Scope | MC、Mod family/distribution/artifact、包及必要规则模式；可内嵌 |
+| Override | 包内针对槽位的 add/replace/mask、预期前态、证据 |
+| Evidence | 具体命题、来源定位、方法、边界、必要哈希及许可；可内嵌或共享引用 |
+| Coverage | 领域、目标环境、观察层次、完整/部分/未知与潜在影响 |
+| External Resource | 独立链接知识及可多范围的 subject 关联 |
 
-Layer、Composition Plan、Profile、类型定义、资源映射、覆盖和本地化是支持性元数据，按规模选择内嵌或分块。Entity、Claim、Relation、Document、ExternalResource 是 Content 的语义类别；Revision ID 是 Record 修订的哈希，不另造一个重复修订对象。EvidenceLink 是绑定证据的结构，不要求独立文件或服务。Binding 也具有自己的不可变状态哈希，证据变化不要求重写 Content 或 Record。
+以上是结构而非六套存储系统。Source manifest 固定分批数据、类型与环境清单；证据可按需引用，不能强制每条记录一个文件。Git 历史用于修订及审核；独立内容哈希仅用于规范化去重、预期前态、完整性。稳定 ID 不由正文哈希派生。
 
-逻辑独立不等于物理独立。常见读取应从实体/搜索索引取得定位和展示投影，从记录块取得正文及必要状态；证据全文和历史按需加载。物理聚合不能成为事实源或改变哈希语义。
+发布 View 是固定目标环境的有效投影，包含槽位、选中内容/来源 ID、解析资源、适用性、证据、未知影响及覆盖。可同时保留冲突候选及屏蔽说明。Release 固定各 View 与物理资产；无可变查询写入，不能反推生成产物为源。发布内容可共享哈希相同 payload，独立保存环境、证据、状态和定位。
 
-## 2. 内容信封及引用
-
-Content 的逻辑字段为 object_kind、format、type、type_version、payload。kind 和 format 固定于协议版本；具体 Schema 在 M1 落定。Content 不含逻辑 ID、生产者、环境、审核、物理位置。类型和类型版本参与哈希。
-
-合成配方例：
+## 2. 最小记录
 
 ```json
 {
-  "object_kind": "content",
-  "format": "mpks/0.3",
+  "id": "mpkb:example/recipe/steel",
   "type": "minecraft:recipe",
   "type_version": "1.0.0",
+  "slot": ["recipe", "example:pressing", "example:steel"],
+  "claim_kind": "effective_behavior",
+  "scope": {"minecraft": "1.12.2", "distribution": "example:mod-forge"},
   "payload": {
     "recipe_type": "example:pressing",
-    "inputs": [
-      {
-        "ref": {"kind": "resource", "registry": "minecraft:item", "id": "example:iron_dust"},
-        "amount": "2", "unit": "item"
-      }
-    ],
-    "outputs": [
-      {
-        "ref": {"kind": "resource", "registry": "minecraft:item", "id": "example:steel_ingot"},
-        "amount": "1", "unit": "item"
-      }
-    ]
-  }
+    "inputs": [{"ref": {"kind": "resource", "registry": "minecraft:item", "id": "example:iron_dust"}, "amount": "2", "unit": "item"}],
+    "outputs": [{"ref": {"kind": "resource", "registry": "minecraft:item", "id": "example:steel_ingot"}, "amount": "1", "unit": "item"}]
+  },
+  "evidence": [{"method": "static_model", "source": "scripts/example.zs", "claim": "effective_behavior", "limits": "synthetic static model"}],
+  "synthetic": true
 }
 ```
 
-资源引用是上下文符号，不是跨环境语义等价证明。同样的配方 Content 可共享字节，即使在不同 Profile 中解析至不同逻辑实体；使用时必须由固定 Snapshot 的资源映射解析。在已确认有效的投影中，必需实体引用必须唯一解析到目标种类；集合原料引用解析到已定义集合，不要求单一成员。源层上下文符号可待目标组合解析；未决引用不得进入已确认有效结果。语义相同与否还要看映射、条件和适用范围。派生计算和证据必须固定依赖修订或 Snapshot。见 IDENTITY。
+例为虚构。slot 是类型规则产生的结构化键，含必要条件/成员区分；不能依赖分隔符碰撞。具体含义见 IDENTITY/TYPES。claim_kind 只描述命题：declaration（文件/源码声明）、effective_behavior（目标游戏机制）、reference（背景/外部资源）。静态预测是 effective_behavior 的证据方法和适用性，而非实际已确认的事实；同一 payload 不同命题不可相互冒充。允许将观察文件声明作为 evidence 支持一个预测，但不得自动升级为确认实际行为。M1 规定方法和命题兼容表。
 
-Record 具有 logical_id、content_hash、父 Record 修订（新增无父）、生产来源、接受的变更关联；其哈希不得包含尚未生成的 ChangeSet/Commit 哈希，以避免循环，使用预先分配的 operation_id 或反向收录关系。Binding 具有 layer_id + logical_id 的稳定目标键、record_revision 或覆盖操作、状态、证据链接、必要本地化/适用依据及前态。Layer Revision 固定绑定和依赖。Compiler 为每个目标 Snapshot 生成 Effective Binding 投影，至多一个正常选定修订/逻辑 ID，争议候选显式记录。投影不是第二套可编辑源；公共 Record 不需要逐 Profile 重复提交。见 LAYERS。源 Binding 的 logical_id 是组合目标键；跨 authority 覆盖可以选择本地拥有的不同 logical_id 的 Record，但必须明确覆盖目标、预期前态、来源身份及类型兼容性，不隐式改写上游 Record 或建立全局别名。
+## 3. 类型、数值和条件
 
-## 3. 表达方式与条件
+强类型数据保留原料、产物、角色、数量、概率、可选/替代及顺序；通用事实/关系用主体、谓词、值和简单条件；长文档保留语言、章节及明确引用；外部资源见 EXTERNAL-RESOURCES。精确量为规范化十进制字符串+单位，不把缺失、unknown、不适用、0、否定混为一谈。条件与环境 Scope 分开：运行模式、温度、通电等只用有限明确相等/集合语义；未知或重叠条件保留候选，非通用推理器。
 
-- 强类型：配方、物品等确定性数据，保留 n 元关系、输入输出角色、数量、可选/替代关系及有序步骤。
-- 通用事实/关系：主体引用、谓词、对象或值、角色、简单条件。谓词可由类型声明；未知语义仅作为可读描述，不进行自动推断。
-- 文档：语言、正文和结构化引用，适于攻略、经验及解释。正文不是可直接计算的数据。
-- 外部资源：Wiki、教程、视频、官方文档、项目说明等链接及元数据，关联 MC/Mod/整合包/知识主题，独立可检索；不要求把资源转写为事实或文档全文。见 EXTERNAL-RESOURCES。
+资源/集合引用在目标 View 解析。相同正文可能因 Tag/OreDictionary、provider 等映射变化而行为不同。合法多值按类型声明区分；同一实际事实槽位的互斥值才是冲突，不能按主体名合并所有配方。文档/经验无稳定语义键时保留独立 ID，不猜测等价。
 
-M1 只要求简单结构化条件（已注册键与相等/集合成员语义）和文本说明；不引入任意表达式或通用逻辑推理。条件是运行条件，Scope/Profile 是游戏知识环境。未声明条件不代表确定无条件；无法判定返回 indeterminate。精确数值用规范化十进制字符串和显式单位；缺字段、unknown、not_applicable、零和有证据的否定具有不同语义，按类型约束，禁止用 null 模糊代替。
+## 4. 证据、状态和历史
 
-## 4. 唯一性、合法多值与冲突
+Evidence 至少有被支持/反驳的具体命题、适用范围、采集方法、可定位来源、必要时间/哈希、公开及许可限制；支持/反驳/背景区分。LLM 总结非原始证据；外链只有检查到的具体章节/时间点/命题才支持事实。分析器版本、机制指纹、输入清单不进入正文去重哈希。私有原件不写公开 Git；保留合法的脱敏依据。派生值固定实际输入内容/环境指纹、算法版本及参数，不引用包含自身的未来输出 View；依赖变化标待复核。
 
-Logical ID 表示稳定事实身份，不是主题名称。来源有可靠原生键时（例如某 Profile 内 recipe registry 的原生 ID），使用稳定来源身份映射；否则分配稳定 ID。类型可声明 deterministic identity_key、conflict_key、cardinality 及条件区分字段，具体规则见 TYPES。
+只持久化必要的证据、范围、已接受源内容及覆盖。Git 接受不升级证据；适用性由有限判定规则（SCOPE）生成。查询的冲突、存在性、分页、执行失败是投影/查询状态，不必为每条记录永久保存全部状态。历史 Git commit 和审计引用可离线保存，不要求所有历史正文在线。撤回依法优先。
 
-例：机器能耗在已知模式及条件下为 single；矿物在多个维度生成可为 multi/set。多个合法事实不得因主体相同而合并。相同冲突键且已知条件重叠、互斥值时才确定性报告冲突；未知或任意文本条件只报告 possible_conflict。通用语义查重不自动合并。不同来源的相同内容可以各有独立证据；多种配方可共享输入/输出但保持独立身份。
+## 5. 写入及验收
 
-## 5. 证据和生产来源
-
-Evidence 至少含种类、可定位来源、适用环境或观察描述、采集方法、可得时原始哈希和时间、许可证/公开限制。EvidenceLink 连接证据和具体 Record 修订、Layer/目标 Profile 或观察范围，并声明 supports/contradicts/contextualizes；可进一步限定字段，第一阶段允许整条 Record 的支持范围。来源无法访问与未提供来源不同。外部资源 Record 可被 Evidence 引用，但只有具体页面/章节/时间点及所支持的命题经确认后，才能作为该命题的依据；收藏链接本身不提供 verified。禁止把模型总结当成原始文件。
-
-Record 生产来源单独记录 manual、extractor、importer、derivation、llm_assisted 及工具版本/操作者引用。人工和程序不需要 LLM。派生知识记录固定依赖修订、Snapshot、算法版本、必要参数；依赖改变时新视图标记 stale/待复核，旧结果可复现。仅最小依赖记录为核心；自动传播和通用计算引擎后置。
-
-## 6. 状态与历史
-
-分开描述审核（pending/accepted/rejected，主要是提案或决策）、证据（unverified/corroborated/verified）、有效性（active/disputed/superseded/retracted）。未核实不等于错误；接受不等于 verified。有效性与证据状态按 Binding 保存，不原地更新旧状态。证据追加、撤销、改范围必须产生新绑定状态或变更事件，而不改变 Content 哈希。
-
-另行记录 scope_match、目标 applicability、impact 及 evidence method/命题范围（SCOPE/QUERY）。适用性为 confirmed、statically_resolved、inferred、baseline_only、unknown 或 not_applicable；潜在影响是独立维度，不把静态预测、推定或未知标为已实测。已接受但不确定适用的内容可作为明确标注的基线/候选展示，不能进入已确认有效结果；未知影响参与编译。覆盖独立于搜索完整性。分析指纹和工具版本是证据，不进入 Content。
-
-## 7. 提案、事务与查询边界
-
-贡献输入可以是简单的 typed payload、目标环境、来源；Write SDK 将它转换为 ChangeSet，生成 ID、解析引用、形成前置条件。提案不具有批准权限；人工、程序、LLM 全部进入 Repository。变更对象至少有 target kind/key 与 expected state hash（新增要求不存在）；仅检查 Record 修订不足以保护证据和范围。详见 REPOSITORY。
-
-未接受的草稿、冲突候选及私有证据不得误入公开有效视图。读取、计算或模型回答不会自动产生提交。合成数据 MUST 标记 synthetic。M1 最终 JSON Schema 需明确必选字段、引用 union、对象哈希域及错误代码。
+统一导入接收最小 typed payload、范围和来源，稳定 ID/slot，必要覆盖意图；产生可审核文件差异，不再建立 ChangeSet 操作账本。非受权草稿不得进入源。M1 验证合成正反例、不同命题的同值、同槽位不同 ID、合法多值、外部资源多范围、未知引用与精确数量；M2 同一 View 的 JSON/HTML 一致。

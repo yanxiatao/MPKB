@@ -4,13 +4,13 @@
 
 ## 开发状态：基础架构重建
 
-当前 0.1 是可运行的虚构数据原型。项目已进入通用知识框架重建阶段，不要求兼容原型数据格式、SDK 或编译器，不导入真实整合包。采用 0.3.0-draft：五核心模块（Protocol、Repository、Compiler、Distribution、Query），按 MC 版本维护 Mod 通用知识、按当前包有效机制组合差异、离线分析优先、支持独立 Fork 与联邦静态分区；外部 Wiki、教程、视频等是独立知识资源。旧草案与原型均无需兼容。先最小纵向闭环，Analyzer、LLM 生产和查询均为独立可选模块。
+当前 0.1 是可运行的虚构数据原型。项目已进入通用知识框架重建阶段，不要求兼容原型数据格式、SDK 或编译器，不导入真实整合包。采用 0.4.0-draft 精简架构：单人部署为主，每实例支持 1–100 个整合包；Git 优先治理、原版/Mod/包有限覆盖、离线分析优先；允许独立 Fork 和轻量静态实例互联，不建设重型联邦。机器索引与无 JS 语义导航/有效摘要由同一 View 生成，长正文共享；Wiki、教程、视频是独立参考资源。旧草案及原型均无需兼容。先最小纵向闭环，Analyzer 独立并优先建设离线基础能力，LLM 生产和查询均独立可选。
 
 - [总体架构与设计规范](specs/ARCHITECTURE.md)
 - [规范索引](specs/README.md)
 - [重建路线及阶段验收](specs/ROADMAP.md)
 - [架构评审修订追踪](specs/REVIEW-RESOLUTION.md)
-- [知识层](specs/LAYERS.md) · [离线分析](specs/OFFLINE-ANALYSIS.md) · [联邦部署](specs/FEDERATION.md) · [外部知识资源](specs/EXTERNAL-RESOURCES.md)
+- [知识层](specs/LAYERS.md) · [离线分析](specs/OFFLINE-ANALYSIS.md) · [实例互联](specs/INTEROP.md) · [静态索引与摘要](specs/STATIC-INDEX.md) · [外部知识资源](specs/EXTERNAL-RESOURCES.md)
 
 下文为现有 0.1 原型运行/部署说明，不代表新协议已实现。新架构通过验收后再替换原型，旧实现由 Git 历史保留。当前不需要部署。
 
@@ -126,4 +126,4 @@ fixtures/demo.json
 
 现有原型 Python、Node HTTP 查询、Rspress 构建及 CI Playwright 浏览器测试已通过；新协议尚未实现。
 
-下一步：最小 MPKS、分层组合与跨语言一致性测试 → 无 MC/LLM 的纵向闭环与双静态源 → 治理和规模化分发 → 管理与查询、外部资源导航 → 可选 Analyzer/LLM → 合成验收 → 真实数据。详见 [重建路线](specs/ROADMAP.md)。
+下一步：最小 MPKS/slot/命题证据 → 有限组合与静态双索引闭环（两独立实例） → 离线分析基础 → 查询与文档 → 1/10/100 包容量及增量发布 → 可选深入分析/LLM → 综合验收 → 真实数据。详见 [重建路线](specs/ROADMAP.md)。
