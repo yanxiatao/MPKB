@@ -73,7 +73,7 @@ class M2Tests(unittest.TestCase):
         build(self.repo,self.a,b,selected=["vanilla-1-12","vanilla-1-16"])
         join_partitions([a,b],out)
         r,_=verify(out);full,_=verify(stage)
-        self.assertEqual([(v["plan_id"],v["view_id"]) for v in r["views"]],[(v["plan_id"],v["view_id"]) for v in full["views"]])
+        self.assertEqual([(v["plan_id"],v["view_id"],v["manifest"]) for v in r["views"]],[(v["plan_id"],v["view_id"],v["manifest"]) for v in full["views"]])
         with self.assertRaises(ProtocolError):join_partitions([a],self.base/"incomplete")
     def test_publication_rollback_and_race(self):
         root=self.base/"public";archive=self.base/"archive"
@@ -131,7 +131,7 @@ class M2Tests(unittest.TestCase):
             self.assertLessEqual(len(html.encode()),96*1024)
 
     def test_shared_content_and_packed_rows(self):
-        from core.storage import Store,ContentWriter,write_rows,write_summaries
+        from core.storage import Store,ContentWriter,write_rows
         from core.build import build_view
         from tools.benchmark import make_view
         from collections import Counter
@@ -154,6 +154,9 @@ class M2Tests(unittest.TestCase):
                 self.assertEqual("sha256:"+rh,digest("effective-row",{"semantic":semantic,"content_hash":"sha256:"+ch}))
                 self.assertIn(page["blocks"][block]["path"],store.assets)
         self.assertTrue(any(p.startswith("index/summary/") for p in store.assets))
+        m=loads((store.root/first["manifest"]["path"]).read_bytes())
+        self.assertEqual(set(m["indexes"]),{"object","name","identity"})
+        self.assertEqual(m["format"],"mpkb-view/2")
 
     def test_html_links_and_escaping(self):
         r,assets=verify(self.stage_a)

@@ -1,0 +1,44 @@
+import tempfile
+import unittest
+from pathlib import Path
+from core.adjacency import workspace, logical_view, merkle
+from core.build import build_view, RULES
+from core.storage import Store, ContentWriter
+from fixtures.synthetic import ref
+from tools.benchmark import make_view
+from protocol.strict import loads
+
+class ObjectIndexTests(unittest.TestCase):
+    def test_logical_hash_boundary(self):
+        hashes=["sha256:"+format(i,"064x") for i in range(1025)]
+        root=merkle(iter(hashes),"view-rows")
+        self.assertEqual(root["count"],1025)
+        self.assertNotEqual(root["hash"],merkle(hashes[:-1],"view-rows")["hash"])
+        self.assertEqual(merkle([],"view-rows")["count"],0)
+        self.assertEqual(logical_view({"title":"x"},hashes,RULES),logical_view({"title":"x"},iter(hashes),RULES))
+    def test_factorized_names_and_positions(self):
+        v=make_view(0,30)
+        pairs=list(v["rows"])
+        s,c=pairs[2]
+        p=c["payload"]
+        p["inputs"].append(dict(p["inputs"][0]))
+        with workspace() as w:
+            w.load(pairs);w.extract()
+            rows=list(w.db.execute("SELECT dir,target,m FROM events WHERE root='object' AND dir='recipe_input'"))
+            import json
+            # Repeated input references still preserve both participant positions.
+            groups={}
+            for _,target,m in rows:
+                if m!=b"null":groups.setdefault(target,[]).append(json.loads(m))
+            self.assertTrue(any({x["position"] for x in m}>={0,1} for m in groups.values()))
+            n=w.db.execute("SELECT count(*) FROM events WHERE root='name' AND dir='object'").fetchone()[0]
+            self.assertLess(n,100)
+    def test_sparse_object_and_buckets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            st=Store(tmp)
+            v=build_view(st,ContentWriter(st),make_view(0,30),"benchmark")
+            m=loads((Path(tmp)/v["manifest"]["path"]).read_bytes())
+            self.assertEqual(set(m["indexes"]),{"object","name","identity"})
+            sm=loads((Path(tmp)/m["summary_map"]["path"]).read_bytes())
+            self.assertEqual(sum(p["count"] for pages in sm["buckets"].values() for p in pages),30)
+            self.assertTrue(all(p["locator"]["bytes"]<=96*1024 for pages in sm["buckets"].values() for p in pages))

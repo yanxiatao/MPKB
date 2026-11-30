@@ -35,7 +35,6 @@ function unpack(page,encoded){
     document:{path:documentPath,anchor:"r-"+rh},matches}
 }
 function unpackRow(page,index){
-  if(page.format==="mpkb-rows/1")return at(page.rows,index);
   format(page,"mpkb-rows/2");
   const entry=at(page.rows,index);
   if(!Array.isArray(entry)||entry.length!==5)fail("invalid packed effective row");
@@ -148,7 +147,7 @@ export class Client{
     const v=candidates[0];
     if(pack&&v.pack?.id!==pack)fail("target mismatch","invalid_request");
     if(version!==undefined&&v.target.version!==version)fail("explicit pack version retired or unsupported","retired");
-    const m=format(await this.asset(v.manifest,b,{nodes}),"mpkb-view/1");
+    const m=format(await this.asset(v.manifest,b,{nodes}),"mpkb-view/2");
     if(m.view_id!==v.view_id||m.instance_id!==d.instance_id||!eq(m.metadata.target,v.target)||m.normalization!=="ascii-trim-lower/1")fail("view mismatch");
     return new Session(this,{nodes,release_id:current.release_id,instance_id:d.instance_id,view_id:v.view_id,manifest_hash:v.manifest.hash,manifest:m,open_metrics:stats(b)})
   }
@@ -157,106 +156,171 @@ class Session{
   constructor(client,context){this.client=client;Object.assign(this,context)}
   context(){return {instance_id:this.instance_id,release_id:this.release_id,view_id:this.view_id,manifest_hash:this.manifest_hash,target:this.manifest.metadata.target}}
   async lookup(kind,k,b){
-    const root=this.manifest.indexes[kind];if(!root)fail("unknown index","invalid_request");
+    if(!["object","identity","name"].includes(kind))fail("unknown index","invalid_request");
+    const root=this.manifest.indexes[kind];if(!root)fail("missing index");
+    checkTree(k);
     let loc=root;const h=(await hash(enc.encode(canonicalize(k)))).slice(7);
     for(let depth=0;depth<=64;depth++){
       const page=await this.client.asset(loc,b,this);
       if(page.kind!==kind)fail("index kind mismatch");
-      if(["mpkb-index-leaf/1","mpkb-index-leaf/2","mpkb-index-leaf/3"].includes(page.format)){
+      if(page.format==="mpkb-object-leaf/1"){
         if(!Array.isArray(page.entries))fail("invalid index entries");
-        const entry=page.entries.find(e=>eq(e.key,k));
-        return entry?(page.format!=="mpkb-index-leaf/1"?{...entry,packed:page}:entry):null
+        const entry=page.entries.find(e=>Array.isArray(e)&&e.length===2&&eq(e[0],k));
+        return entry?entry[1]:null
       }
-      if(page.format==="mpkb-index-range/2"){
-        if(!Array.isArray(page.children)||!page.children.length||page.children.length>128)fail("invalid range directory");
-        let previous="";
-        for(const c of page.children){
-          if(typeof c.upper!=="string"||!/^[0-9a-f]{64}$/.test(c.upper)||c.upper<=previous)fail("invalid range order");
-          previous=c.upper
-        }
-        const child=page.children.find(c=>h<=c.upper);
-        if(!child)return null;
-        loc=child.locator;continue
-      }
-      format(page,"mpkb-index-directory/1");
-      if(page.depth!==depth)fail("index depth mismatch");
+      format(page,"mpkb-object-directory/1");
+      if(page.depth!==depth||!page.children||Object.keys(page.children).some(x=>!/^[0-9a-f]$/.test(x)))fail("index directory");
       loc=page.children[h[depth]];if(!loc)return null
     }
     fail("index depth limit")
   }
-  async posting(entry,offset,limit,b){
-    if(!entry)return [];
-    if(!Number.isSafeInteger(entry.count)||entry.count<0)fail("invalid posting count");
-    if(entry.refs){
-      if(entry.count>4||!Array.isArray(entry.refs)||entry.refs.length!==entry.count||entry.packed?.format!=="mpkb-index-leaf/3")fail("invalid bounded summary refs");
-      const hits=[],pages=new Map();
-      for(const ref of entry.refs.slice(offset,offset+limit)){
-        if(!Array.isArray(ref)||ref.length!==3)fail("invalid summary reference");
-        const [block,row,match]=ref;
-        let p=pages.get(block);
-        if(!p){
-          const loc=at(entry.packed.summaries,block);
-          if(loc.bytes>96*1024)fail("summary block too large");
-          p=format(await this.client.asset(loc,b,this),"mpkb-summary/1");pages.set(block,p)
-        }
-        const hit=unpack(p,[row,0]);
-        hit.matches=at(entry.packed.matches,match);
-        if(!Array.isArray(hit.matches))fail("invalid relation matches");
-        hits.push(hit)
+  async summaryHit(ref,b){
+    if(!Array.isArray(ref)||ref.length!==3)fail("invalid summary reference");
+    const [bucket,offset,matches]=ref;
+    if(!Number.isSafeInteger(bucket)||bucket<0||bucket>255||!Number.isSafeInteger(offset)||offset<0||!Array.isArray(matches))fail("invalid summary reference");
+    // These parsed blocks live only for one bounded operation.
+    b.summaryMap??=format(await this.client.asset(this.manifest.summary_map,b,this),"mpkb-summary-map/1");
+    const pages=b.summaryMap.buckets[bucket.toString(16).padStart(2,"0")];
+    if(!Array.isArray(pages))fail("missing summary bucket");
+    let row=offset;
+    for(const p of pages){
+      if(!Number.isSafeInteger(p.count)||p.count<1)fail("summary count");
+      if(row>=p.count){row-=p.count;continue}
+      if(p.locator.bytes>96*1024)fail("summary block too large");
+      b.summaryPages??=new Map();
+      let block=b.summaryPages.get(p.locator.hash);
+      if(!block){
+        block=format(await this.client.asset(p.locator,b,this),"mpkb-summary/1");
+        if(!Array.isArray(block.rows)||block.rows.length!==p.count)fail("summary count mismatch");
+        // Bound even warm-cache parsed pages.
+        if(b.summaryPages.size>=32)b.summaryPages.clear();
+        b.summaryPages.set(p.locator.hash,block)
       }
-      return hits
+      const hit=unpack(block,[row,0]);hit.matches=matches;
+      if(hit.row_hash.slice(7,9)!==bucket.toString(16).padStart(2,"0"))fail("summary bucket mismatch");
+      return hit
     }
-    if(entry.hits){
-      if(!Array.isArray(entry.hits)||entry.count!==entry.hits.length)fail("posting count");
-      const selected=entry.hits.slice(offset,offset+limit);
-      return entry.packed?selected.map(h=>unpack(entry.packed,h)):selected
+    fail("summary offset outside bucket")
+  }
+  async refs(entry,offset,limit,b){
+    if(!Array.isArray(entry)||entry.length!==2||!Number.isSafeInteger(entry[0])||entry[0]<0)fail("invalid relation descriptor");
+    const [count,data]=entry;
+    if(offset>count)fail("cursor out of range","invalid_request");
+    if(Array.isArray(data)){
+      if(data.length!==count)fail("inline relation count");
+      return data.slice(offset,offset+limit)
     }
     const hits=[];
     const visit=async(loc,start,max,depth)=>{
-      if(depth>12)fail("posting depth");
+      if(depth>12)fail("relation depth");
       const p=await this.client.asset(loc,b,this);
-      if(p.format==="mpkb-posting/1"||p.format==="mpkb-posting/2"){
-        if(!Array.isArray(p.hits)||p.hits.length!==max)fail("posting leaf count");
-        const selected=p.hits.slice(start,start+(limit-hits.length));
-        hits.push(...(p.format==="mpkb-posting/2"?selected.map(h=>unpack(p,h)):selected));return
+      if(p.format==="mpkb-adjacency/1"){
+        if(!Array.isArray(p.entries)||p.entries.length!==max)fail("relation leaf count");
+        hits.push(...p.entries.slice(start,start+limit-hits.length));return
       }
-      format(p,"mpkb-posting-directory/1");
-      if(p.children.reduce((a,c)=>a+c.count,0)!==max)fail("posting directory count");
-      for(const child of p.children){
-        if(!Number.isSafeInteger(child.count)||child.count<1)fail("posting count");
-        if(start>=child.count){start-=child.count;continue}
-        await visit(child.locator,start,child.count,depth+1);start=0;
+      format(p,"mpkb-adjacency-directory/1");
+      if(!Array.isArray(p.children)||!p.children.length||p.children.length>128||
+          p.children.some(c=>!Number.isSafeInteger(c.count)||c.count<1)||
+          p.children.reduce((a,c)=>a+c.count,0)!==max)fail("relation directory count");
+      for(const c of p.children){
+        if(start>=c.count){start-=c.count;continue}
+        await visit(c.locator,start,c.count,depth+1);start=0;
         if(hits.length>=limit)break
       }
     };
-    if(entry.posting.count!==entry.count)fail("posting root count");
-    await visit(entry.posting.locator,offset,entry.count,0);
+    // Fetch at most one relation window. If budget is exhausted while routing,
+    // retain any already collected reference prefix for the next continuation.
+    try{await visit(data,offset,count,0)}catch(e){
+      if(!(e instanceof QueryError)||e.code!=="limit"||!hits.length)throw e
+    }
+    return hits
+  }
+  async posting(entry,offset,limit,b){
+    const refs=await this.refs(entry,offset,limit,b),hits=[];
+    for(const ref of refs){
+      try{hits.push(await this.summaryHit(ref,b))}
+      catch(e){if(!(e instanceof QueryError)||e.code!=="limit"||!hits.length)throw e;break}
+    }
     return hits
   }
   async _search(kind,k,opts,b){
     const limit=opts.limit??20;
     if(!Number.isSafeInteger(limit)||limit<1||limit>100)fail("invalid page size","invalid_request");
     checkTree(k);
-    if(kind==="name"){if(typeof k!=="string")fail("name key","invalid_request");k=norm(k)}
     const cursorKey=await digest("query",{...this.context(),kind,key:k,confirmed_only:!!opts.confirmedOnly});
     const offset=opts.cursor?.offset??0;
-    if(opts.cursor&&opts.cursor.key!==cursorKey||!Number.isSafeInteger(offset)||offset<0)fail("cursor mismatch","invalid_request");
-    const entry=await this.lookup(kind,k,b);
+    if((opts.cursor&&opts.cursor.key!==cursorKey)||!Number.isSafeInteger(offset)||offset<0)fail("cursor mismatch","invalid_request");
+    let entry=null;
+    if(kind==="identity"){
+      if(!Array.isArray(k)||!["id","slot"].includes(k[0])||k.length!==2)fail("typed identity key required","invalid_request");
+      entry=await this.lookup("identity",k,b)
+    }else{
+      if(!["recipe_input","recipe_output","diagnostic_input","diagnostic_output","membership","diagnostic_membership","subject","external_resource"].includes(kind))fail("unknown relation direction","invalid_request");
+      const object=await this.lookup("object",k,b);
+      if(object!==null){
+        if(!Array.isArray(object)||object.length!==2||!object[1]||typeof object[1]!=="object")fail("invalid object entry");
+        entry=Object.hasOwn(object[1],kind)?object[1][kind]:null
+      }
+    }
     if(!entry){if(offset)fail("cursor out of range","invalid_request");return {hits:[],total:0,next_cursor:null,completeness:"complete"}}
-    if(offset>entry.count)fail("cursor out of range","invalid_request");
-    // Filter within scanned results and advance even across filtered entries.
+    if(offset>entry[0])fail("cursor out of range","invalid_request");
     const raw=await this.posting(entry,offset,limit,b);
     const hits=(opts.confirmedOnly?raw.filter(h=>h.summary.applicability==="confirmed"):raw).map(h=>({...h,context:this.context()}));
     const next=offset+raw.length;
-    if(next<entry.count&&!raw.length)fail("posting cannot advance");
-    return {hits,total:entry.count,next_cursor:next<entry.count?{key:cursorKey,offset:next}:null,completeness:next<entry.count?"partial":"complete"}
+    if(next<entry[0]&&!raw.length)fail("relation cannot advance","limit");
+    return {hits,total:entry[0],next_cursor:next<entry[0]?{key:cursorKey,offset:next}:null,completeness:next<entry[0]?"partial":"complete"}
   }
   async search(kind,k,opts={}){
     const b=budget(opts);
     try{const r=await this._search(kind,k,opts,b);return result(b,{...this.context(),execution:"ok",existence:r.hits.length?"found":"unknown",coverage:"unknown",...r})}
     catch(e){if(!(e instanceof QueryError))throw e;return result(b,{...this.context(),execution:e.code==="limit"?"ok":e.code,existence:"unknown",coverage:"unknown",completeness:e.code==="limit"?"truncated":"partial",hits:[],next_cursor:null,reason:e.message})}
   }
-  async recipesByOutput(ref,opts={}){return this.search("recipe_output",ref,opts)}
+  async resolveObject(coordinate,opts={}){
+    const b=budget(opts);
+    try{
+      const v=await this.lookup("object",coordinate,b);
+      if(v===null)return result(b,{...this.context(),execution:"ok",existence:"unknown",object:null});
+      if(!Array.isArray(v)||v.length!==2||!["registered","referenced","unresolved","candidate"].includes(v[0])||!v[1]||typeof v[1]!=="object")fail("invalid object");
+      return result(b,{...this.context(),execution:"ok",existence:v[0]==="registered"?"found":"unknown",object:{coordinate,state:v[0],directions:Object.fromEntries(Object.entries(v[1]).map(([k,x])=>[k,x[0]])),context:this.context()}})
+    }catch(e){if(!(e instanceof QueryError))throw e;return result(b,{...this.context(),execution:e.code==="limit"?"ok":e.code,existence:"unknown",object:null,completeness:"partial",reason:e.message})}
+  }
+  async resolveName(name,opts={}){
+    const b=budget(opts);
+    try{
+      if(typeof name!=="string")fail("name key","invalid_request");
+      const k=norm(name),limit=opts.limit??20;
+      if(!Number.isSafeInteger(limit)||limit<1||limit>100)fail("invalid page size","invalid_request");
+      const ck=await digest("query",{...this.context(),kind:"name",key:k});
+      const offset=opts.cursor?.offset??0;
+      if((opts.cursor&&opts.cursor.key!==ck)||!Number.isSafeInteger(offset)||offset<0)fail("cursor mismatch","invalid_request");
+      const entry=await this.lookup("name",k,b);
+      if(!entry){if(offset)fail("cursor out of range","invalid_request");return result(b,{...this.context(),execution:"ok",existence:"unknown",candidates:[],total:0,next_cursor:null,completeness:"complete"})}
+      const refs=await this.refs(entry,offset,limit,b),candidates=[];
+      for(const ref of refs){
+        if(!Array.isArray(ref))fail("name reference");
+        if(ref[0]===0&&ref.length===2)candidates.push({kind:"object",coordinate:ref[1],context:this.context()});
+        else if(ref[0]===1&&ref.length===3){
+          try{candidates.push({kind:"knowledge",hit:{...await this.summaryHit([ref[1],ref[2],[]],b),context:this.context()}})}
+          catch(e){if(!(e instanceof QueryError)||e.code!=="limit"||!candidates.length)throw e;break}
+        }else fail("name reference")
+      }
+      const next=offset+candidates.length;
+      if(next<entry[0]&&!candidates.length)fail("candidate cannot advance","limit");
+      return result(b,{...this.context(),execution:"ok",existence:candidates.length?"found":"unknown",candidates,total:entry[0],next_cursor:next<entry[0]?{key:ck,offset:next}:null,completeness:next<entry[0]?"partial":"complete"})
+    }catch(e){if(!(e instanceof QueryError))throw e;return result(b,{...this.context(),execution:e.code==="limit"?"ok":e.code,existence:"unknown",candidates:[],next_cursor:null,completeness:e.code==="limit"?"truncated":"partial",reason:e.message})}
+  }
+  async getObjectRelations(object,kind,opts={}){
+    if(object?.context&&!eq(object.context,this.context()))fail("object belongs to another fixed view","invalid_request");
+    return this.search(kind,object?.coordinate??object,opts)
+  }
+  async searchKnowledge(query,opts={}){
+    if(query?.id!==undefined)return this.search("identity",["id",query.id],opts);
+    if(query?.slot!==undefined)return this.search("identity",["slot",query.slot],opts);
+    if(query?.name!==undefined)return this.resolveName(query.name,opts);
+    fail("explicit knowledge query required","invalid_request")
+  }
+  async getKnowledge(hit,opts={}){return this.get(hit,opts)}
+  async recipesByOutput(ref,opts={}){return this.getObjectRelations(ref,"recipe_output",opts)}
   async recipesByInput(ref,opts={}){
     // Bounded exact collection joins. If fanout cannot be completed, return
     // explicitly separated groups or ask for narrower queries, never a false
@@ -302,11 +366,12 @@ class Session{
         await digest("effective-row",{semantic:row.semantic,content_hash:row.content_hash})!==row.row_hash)fail("effective row mismatch");
       // Ensure the caller-supplied row is in this pinned view, not simply a
       // valid old block from another pack/release.
-      const entry=await this.lookup("identity",row.semantic.id,b);
+      const entry=await this.lookup("identity",["id",row.semantic.id],b);
       let member=false;
-      for(let pos=0;entry&&pos<entry.count;pos+=100){
+      for(let pos=0;entry&&pos<entry[0];){
         const items=await this.posting(entry,pos,100,b);
         if(items.some(x=>eq(x.target,t)&&x.row_hash===row.row_hash)){member=true;break}
+        if(!items.length)fail("membership cannot advance","limit");pos+=items.length
       }
       if(!member)fail("row not in fixed view");
       const c=format(await this.client.asset(row.content.block,b,this),"mpkb-content/1");

@@ -1,4 +1,4 @@
-"""Deterministic byte-bounded blocks and paged static inverted indexes."""
+"""Deterministic byte-bounded content, effective rows and shared summary encoding."""
 from pathlib import Path
 from collections import defaultdict
 import hashlib
@@ -93,8 +93,11 @@ class ContentWriter:
         unique={}
         for h,c in contents:
             if h not in self.locators:unique[h]={"content_hash":h,"content":c}
+        return self.add_sorted((h,unique[h]["content"]) for h in sorted(unique))
+    def add_sorted(self,contents):
         make=lambda rows:{"format":"mpkb-content/1","rows":rows}
-        for part in grouped((unique[h] for h in sorted(unique)),make):
+        stream=({"content_hash":h,"content":c} for h,c in contents if h not in self.locators)
+        for part in grouped(stream,make):
             loc=self.store.block("data/content",make(part),"data",BLOCK_HARD)
             for i,x in enumerate(part):
                 self.locators[x["content_hash"]]={"block":loc,"row":i,"content_hash":x["content_hash"]}
@@ -130,7 +133,7 @@ def write_rows(store,items,contents):
             rh=i["row_hash"]
             targets[rh]={"block":loc,"row":j,"row_hash":rh,"content_hash":i["content_hash"]}
     part=[];size=512
-    for i in sorted(items,key=lambda x:x["row_hash"]):
+    for i in items:
         # A conservative estimate; actual packed size is checked above.
         n=200+len(wire(i["semantic"]))
         if part and size+n>BLOCK_TARGET*2:
@@ -142,7 +145,7 @@ def write_rows(store,items,contents):
 SUMMARY_FIELDS=("title","text","type","state","applicability","claim_kind","polarity","cell","impact","domain")
 
 class CompactPage:
-    """Local dictionaries, dense hit IDs, no cross-page summary fetches."""
+    """Local dictionaries for the single shared summary projection."""
     def __init__(self):
         self.values=[];self.blocks=[];self.docs=[];self.rows=[];self.matches=[]
         self._values={};self._blocks={};self._docs={};self._rows={};self._matches={}
@@ -167,129 +170,3 @@ class CompactPage:
     def envelope(self,fmt,**fields):
         return {"format":fmt,"values":self.values,"blocks":self.blocks,"docs":self.docs,
             "rows":self.rows,"matches":self.matches,**fields}
-
-def _posting_page(hits):
-    p=CompactPage()
-    return p.envelope("mpkb-posting/2",hits=[p.hit(h) for h in hits])
-
-def _index_page(kind,entries,summary_refs):
-    p=CompactPage();out=[];summaries=[];summary_map={}
-    for _,entry,_ in entries:
-        if "posting" in entry:out.append(entry)
-        elif len(entry["hits"])<=4 and all(h["row_hash"] in summary_refs for h in entry["hits"]):
-            refs=[]
-            for h in entry["hits"]:
-                loc,row=summary_refs[h["row_hash"]]
-                block=p.intern(loc,summaries,summary_map)
-                match=p.intern(h["matches"],p.matches,p._matches)
-                refs.append([block,row,match])
-            out.append({"key":entry["key"],"count":entry["count"],"refs":refs})
-        else:out.append({"key":entry["key"],"count":entry["count"],"hits":[p.hit(h) for h in entry["hits"]]})
-    return p.envelope("mpkb-index-leaf/3",kind=kind,entries=out,summaries=summaries)
-
-def write_summaries(store,items,targets,documents):
-    """One summary table per view; small postings share it across index kinds.
-
-    Keep blocks below 96 KiB for the four-reference cold-query bound.
-    Large postings retain covering inline summaries to avoid random fanout.
-    """
-    refs={}
-    def emit(part):
-        p=CompactPage()
-        for h in part:p.hit(h)
-        value=p.envelope("mpkb-summary/1")
-        if len(wire(value))>INDEX_TARGET:
-            if len(part)==1:return  # leave exceptionally large entries inline
-            mid=len(part)//2;emit(part[:mid]);emit(part[mid:]);return
-        loc=store.block("index/summary",value,"index",INDEX_HARD)
-        for j,h in enumerate(part):refs[h["row_hash"]]=(loc,j)
-    part=[];size=512;sizes={}
-    for i in items:
-        rh=i["row_hash"]
-        h={"row_hash":rh,"summary":i["summary"],"target":targets[rh],"document":documents[rh],"matches":[]}
-        n=_size_hint(h,sizes)
-        if part and size+n>INDEX_TARGET:
-            emit(part);part=[];size=512
-        part.append(h);size+=n
-    if part:emit(part)
-    return refs
-
-def _size_hint(h,cache):
-    # Shared across all key occurrences. Conservative approximate independent
-    # cost; actual encoded page is measured before writing. No repeated JCS.
-    rh=h["row_hash"]
-    if rh not in cache:
-        t=h["target"];s=h["summary"]
-        cache[rh]=160+len(wire([s[k] for k in SUMMARY_FIELDS]))+len(wire(t["block"]))//8+len(h["document"]["path"])//8
-    return cache[rh]+len(wire(h["matches"]))+12
-
-def write_posting(store,hits,sizes):
-    pages=[]
-    def emit(chunk):
-        value=_posting_page(chunk)
-        if len(wire(value))>INDEX_TARGET and len(chunk)>1:
-            mid=len(chunk)//2;emit(chunk[:mid]);emit(chunk[mid:]);return
-        pages.append({"count":len(chunk),"locator":store.block("index/posting",value,"index",INDEX_HARD)})
-    part=[];size=512
-    for h in hits:
-        n=_size_hint(h,sizes)
-        if part and size+n>INDEX_TARGET:
-            emit(part);part=[];size=512
-        part.append(h);size+=n
-    if part:emit(part)
-    if len(pages)==1:return pages[0]
-    while len(pages)>128:
-        new=[]
-        for i in range(0,len(pages),128):
-            chunk=pages[i:i+128]
-            new.append({"count":sum(x["count"] for x in chunk),"locator":store.block("index/posting",{"format":"mpkb-posting-directory/1","children":chunk},"index",INDEX_HARD)})
-        pages=new
-    return {"count":len(hits),"locator":store.block("index/posting",{"format":"mpkb-posting-directory/1","children":pages},"index",INDEX_HARD)}
-
-def write_index(store,kind,items,sizes=None,summary_refs=None):
-    # Sorted full-key hash ranges pack unrelated small postings together.
-    # Lookup compares full canonical key; equal hashes are kept together.
-    sizes={} if sizes is None else sizes
-    summary_refs={} if summary_refs is None else summary_refs
-    entries=[]
-    for kb,(k,hits) in items.items():
-        ordered=sorted(hits,key=lambda hit:hit["row_hash"])
-        entry={"key":k,"count":len(ordered)}
-        n=sum(_size_hint(h,sizes) for h in ordered)+len(kb)+40
-        # Only truly large lists get independent posting pages.
-        if n>INDEX_TARGET*3//4:
-            entry["posting"]=write_posting(store,ordered,sizes)
-            n=len(wire(entry))+32
-        else:
-            entry["hits"]=ordered
-            if len(ordered)<=4 and all(h["row_hash"] in summary_refs for h in ordered):
-                # Include full locator estimate; actual shared directory/leaf
-                # is measured at emit time.
-                n=len(kb)+64+sum(220+len(wire(h["matches"])) for h in ordered)
-        entries.append((hashlib.sha256(kb).hexdigest(),entry,n))
-    entries.sort(key=lambda x:(x[0],wire(x[1]["key"])))
-    children=[]
-    def emit(chunk):
-        value=_index_page(kind,chunk,summary_refs)
-        if len(wire(value))>INDEX_TARGET and len(chunk)>1:
-            mid=len(chunk)//2
-            while mid<len(chunk) and chunk[mid-1][0]==chunk[mid][0]:mid+=1
-            if mid<len(chunk):
-                emit(chunk[:mid]);emit(chunk[mid:]);return
-        loc=store.block("index/"+kind,value,"index",INDEX_HARD)
-        children.append({"upper":chunk[-1][0] if chunk else "f"*64,"locator":loc})
-    part=[];size=512
-    for entry in entries:
-        if part and size+entry[2]>INDEX_TARGET and part[-1][0]!=entry[0]:
-            emit(part);part=[];size=512
-        part.append(entry);size+=entry[2]
-    if part or not children:emit(part)
-    if len(children)==1:return children[0]["locator"]
-    while len(children)>128:
-        new=[]
-        for i in range(0,len(children),128):
-            chunk=children[i:i+128]
-            loc=store.block("index/"+kind,{"format":"mpkb-index-range/2","kind":kind,"children":chunk},"index",INDEX_HARD)
-            new.append({"upper":chunk[-1]["upper"],"locator":loc})
-        children=new
-    return store.block("index/"+kind,{"format":"mpkb-index-range/2","kind":kind,"children":children},"index",INDEX_HARD)

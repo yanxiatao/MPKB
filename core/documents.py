@@ -50,8 +50,6 @@ def documents(store,view,items,revision,instance):
     results={};pages=[]
     # Group by output/title for direct acquisition navigation. Stable row hash
     # avoids accidental anchor collisions, including condition cells.
-    groups=defaultdict(list)
-    for row in items:groups[row["summary"]["title"]].append(row)
     batch=[];size=0;page_no=0
     def flush():
         nonlocal batch,size,page_no
@@ -61,28 +59,29 @@ def documents(store,view,items,revision,instance):
         for row,article in batch:
             anchor="r-"+row["row_hash"][7:]
             parts.append(article)
-            results[row["row_hash"]]={"path":path,"anchor":anchor}
+            s=row["semantic"]
+            results[row["row_hash"]]={"path":path,"anchor":anchor,"label":row["summary"]["title"]+" · "+s["state"]+" / "+s["applicability"]+(" · "+str(s["cell"]) if s["cell"] is not None else "")}
         raw=page(context,"".join(parts))
         if len(raw)>96*1024:fail("HTML file budget")
         store.put(path,raw,"docs");pages.append(path);batch=[];size=0
-    for title,rows in sorted(groups.items()):
-        for row in sorted(rows,key=lambda r:r["row_hash"]):
-            s,c=row["semantic"],row["content"]
-            _,detail=text_summary(s,c)
-            anchor="r-"+row["row_hash"][7:]
-            status=s["claim_kind"]+" · "+s["state"]+" · "+s["applicability"]+" · "+s["impact"]
-            prefix="屏蔽候选（不推荐为当前获取方式）：" if s["state"]=="masked" else "候选/参考（非确认事实）：" if s["state"]!="selected" or s["applicability"] not in {"confirmed","statically_resolved","inferred"} else ""
-            evidence="; ".join(e["method"]+" "+e["source"]+" ["+e["relation"]+"]" for e in s["evidence"])
-            if "override" in s:
-                evidence+="; override: "+s["override"]["reason"]+"; "+"; ".join(e["method"]+" "+e["source"] for e in s["override"]["evidence"])
-            article='<article id="'+anchor+'"><h2>'+esc(title)+'</h2><p><small>'+esc(context)+'</small></p><p>'+esc(prefix+detail)+'</p><p>状态：'+esc(status)+'；条件：'+esc(s["cell"])+'</p><p>来源：'+esc(s["id"])+'；证据：'+esc(evidence or "未建立")+'</p>'
-            if c["type"]=="mpkb:external_resource":
-                article+='<p><a rel="noopener noreferrer" href="'+esc(c["payload"]["url"])+'">外部参考链接（未自动验证正文）</a></p>'
-            article+="</article>"
-            n=len(article.encode())
-            if n>30*1024:fail("single HTML article exceeds M2 limit; split source document")
-            if batch and (size+n>28*1024 or len(batch)>=50):flush()
-            batch.append((row,article));size+=n
+    for row in items:
+        title=row["summary"]["title"]
+        s,c=row["semantic"],row["content"]
+        _,detail=text_summary(s,c)
+        anchor="r-"+row["row_hash"][7:]
+        status=s["claim_kind"]+" · "+s["state"]+" · "+s["applicability"]+" · "+s["impact"]
+        prefix="屏蔽候选（不推荐为当前获取方式）：" if s["state"]=="masked" else "候选/参考（非确认事实）：" if s["state"]!="selected" or s["applicability"] not in {"confirmed","statically_resolved","inferred"} else ""
+        evidence="; ".join(e["method"]+" "+e["source"]+" ["+e["relation"]+"]" for e in s["evidence"])
+        if "override" in s:
+            evidence+="; override: "+s["override"]["reason"]+"; "+"; ".join(e["method"]+" "+e["source"] for e in s["override"]["evidence"])
+        article='<article id="'+anchor+'"><h2>'+esc(title)+'</h2><p><small>'+esc(context)+'</small></p><p>'+esc(prefix+detail)+'</p><p>状态：'+esc(status)+'；条件：'+esc(s["cell"])+'</p><p>来源：'+esc(s["id"])+'；证据：'+esc(evidence or "未建立")+'</p>'
+        if c["type"]=="mpkb:external_resource":
+            article+='<p><a rel="noopener noreferrer" href="'+esc(c["payload"]["url"])+'">外部参考链接（未自动验证正文）</a></p>'
+        article+="</article>"
+        n=len(article.encode())
+        if n>30*1024:fail("single HTML article exceeds M2 limit; split source document")
+        if batch and (size+n>28*1024 or len(batch)>=50):flush()
+        batch.append((row,article));size+=n
     flush()
     return {"root":root,"index":index,"current":current,"context":context,"targets":results,"summary_pages":pages}
 
