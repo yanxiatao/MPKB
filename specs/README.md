@@ -1,32 +1,27 @@
 # MPKB 规范索引
 
-状态：开发基线（draft，非稳定发布）。总体架构 0.1.0-draft；目标知识协议 MPKS 0.2.0-draft。
+状态：架构评审修订版（0.2.0-draft），目标知识协议 MPKS 0.2.0-draft。当前仍是设计基线，并非已实现或稳定协议。旧 schema=1 原型不构成兼容性约束；允许替换旧格式、编译器、SDK 与前端组件。原型仍可运行，Git 历史保留，无真实数据迁移义务。
 
-本规范组定义重新设计的 MPKB。旧版 schema=1、编译器和 SDK 是可运行的原型，不是新架构的兼容性约束。新旧格式不得使用相同协议版本号。允许直接替换不合适的实现，不要求迁移虚构演示数据。
-
-## 阅读顺序
+## 核心规范
 
 | 规范 | 职责 |
 | --- | --- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 总体架构、强制原则、模块边界 |
-| [KNOWLEDGE.md](KNOWLEDGE.md) | 逻辑知识对象、证据、修订、依赖和提案 |
-| [TYPES.md](TYPES.md) | 类型注册、扩展、验证及兼容性 |
-| [IDENTITY.md](IDENTITY.md) | 标识、引用和规范化哈希 |
-| [SCOPE.md](SCOPE.md) | 环境、适用范围、版本继承及覆盖率 |
-| [ROADMAP.md](ROADMAP.md) | 重建顺序、淘汰旧模块、阶段验收 |
-| [examples/README.md](examples/README.md) | 合成场景与预期行为 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 五个核心模块、20 项强制原则、依赖及边界 |
+| [KNOWLEDGE.md](KNOWLEDGE.md) | 七类核心对象、证据、状态及引用 |
+| [IDENTITY.md](IDENTITY.md) | 资源坐标、逻辑身份、规范化及哈希 |
+| [SCOPE.md](SCOPE.md) | Pack Release / Profile / Observation、范围及覆盖 |
+| [TYPES.md](TYPES.md) | 三档类型扩展、身份键和冲突 |
+| [REPOSITORY.md](REPOSITORY.md) | 权威源、事务、并发、重放与最小治理 |
+| [STORAGE.md](STORAGE.md) | 静态分片、定位、增量、容量与归档 |
+| [PUBLISHING.md](PUBLISHING.md) | 不可变 Release、发布顺序、历史、撤回 |
+| [QUERY.md](QUERY.md) | 只读会话、状态、分页、预算与 L1–L3 |
+| [ROADMAP.md](ROADMAP.md) | 纵向闭环、阶段验收、待定决策 |
+| [examples/README.md](examples/README.md) | 合成场景及预期 |
 
-MUST / MUST NOT 为强制要求；SHOULD / SHOULD NOT 为默认要求，偏离需记录理由；MAY 为可选能力。架构约束优先于各模块实现，子规范之间的矛盾通过修订解决。JSON 片段为逻辑示例，不能作为已通过正式 JSON Schema 的证明。
+规范性术语见 ARCHITECTURE。各文档共同定义契约，冲突通过修订解决。JSON 片段是逻辑示例，不是已经通过正式 JSON Schema 的生产数据。M1 固定最小 Schema；M2 证明端到端闭环；后续规模化。预稳定期间允许破坏性变更，须记录原因与测试影响。
 
-协议未稳定前允许不兼容变更，必须记录变更原因及受影响的测试；正式稳定后另行制定迁移策略。
+后续按实现需求补充详细治理、测试、安全、存储后端适配规范，并独立制定 LLM-AUTHORING 与 LLM-RETRIEVAL；不提前规定全部高级功能。旧 [原型格式](../docs/FORMAT.md) 仅供参考。
 
-## 待制定子规范
+## 评审修订
 
-- GOVERNANCE.md：事务、状态机、审核、冲突及回滚。
-- STORAGE.md：持久化布局、分片、分页、节点分配、历史保留及回收。
-- QUERY.md：只读查询、错误语义、分页、资源预算。
-- PUBLISHING.md：发布清单、认证、跨节点完整性及故障恢复。
-- TESTING.md：协议一致性测试、容量基准、验收门槛。
-- LLM-AUTHORING.md 与 LLM-RETRIEVAL.md：独立可选的两套集成规范。
-
-[旧原型格式](../docs/FORMAT.md)仅供参考；目前现有代码仍运行该格式。本文档组不是新协议实现或新部署完成的声明。
+见 [REVIEW-RESOLUTION.md](REVIEW-RESOLUTION.md)。本次未修改运行代码、部署配置或现有网站；验收场景尚未转化为自动执行的协议测试。

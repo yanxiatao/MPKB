@@ -1,7 +1,7 @@
 {
   "synthetic": true,
-  "format": "mpkb-spec-scenarios-draft",
-  "note": "Semantic acceptance cases, not production schema",
+  "format": "mpkb-spec-scenarios-0.2-draft",
+  "note": "Semantic acceptance cases for future executable fixtures; not production schema or test results",
   "cases": [
     {
       "id": "identity.same-name",
@@ -14,11 +14,11 @@
     },
     {
       "id": "content.shared",
-      "given": "Two environments bind an identical typed recipe payload with identical resolved logical references, using different evidence.",
+      "given": "Two profiles use identical typed recipe payloads referring to the same registry/resource coordinates; their logical entities and evidence can differ.",
       "expect": [
-        "one content hash",
-        "separate scope bindings and evidence",
-        "no assumed logical equivalence from hash alone"
+        "same content hash",
+        "independent profile resource resolution and evidence",
+        "no assumed semantic equivalence"
       ]
     },
     {
@@ -31,18 +31,18 @@
     },
     {
       "id": "scope.configuration",
-      "given": "Same pack release with two different configuration fingerprints has different effective recipes.",
+      "given": "The same pack release has two declared knowledge-relevant configuration profiles with different effective recipes.",
       "expect": [
-        "distinct environment identities",
-        "no default cross-configuration answer"
+        "different confirmed profile identities",
+        "no implicit cross-profile answer"
       ]
     },
     {
       "id": "scope.unknown",
-      "given": "A selector restricts a mod version, but the environment mod version is unknown.",
+      "given": "A proposed scope restricts a mod version but the observation does not establish the version.",
       "expect": [
         "indeterminate",
-        "not an unrestricted match"
+        "not automatically applicable to a confirmed profile"
       ]
     },
     {
@@ -70,9 +70,9 @@
     },
     {
       "id": "governance.concurrent",
-      "given": "Two accepted-base proposals target the same revision; one is applied first.",
+      "given": "Two proposals have the same base source and target binding; one is applied first.",
       "expect": [
-        "second proposal is stale or explicitly rebased",
+        "second proposal rejected as stale or explicitly rebuilt",
         "no silent overwrite"
       ]
     },
@@ -137,7 +137,7 @@
     },
     {
       "id": "publishing.interrupted",
-      "given": "New data assets are uploaded but publishing stops before switching the catalog.",
+      "given": "New data assets are uploaded with the protected old assets retained, but publication stops before switching current.",
       "expect": [
         "old release and references remain usable",
         "new release not advertised"
@@ -158,6 +158,180 @@
         "same canonical hash for reordered object keys",
         "different hash for reordered ordered arrays",
         "reject duplicate keys"
+      ]
+    },
+    {
+      "id": "identity.provider-collision",
+      "given": "Same registry/resource coordinate resolves to different providers in different confirmed profiles.",
+      "expect": [
+        "both profiles can share symbolic recipe bytes",
+        "each snapshot resolves its own logical ID",
+        "context-derived caches include snapshot identity"
+      ]
+    },
+    {
+      "id": "scope.unknown-collision",
+      "given": "Two unrelated observations have identical incomplete metadata with unknown configuration and mod list.",
+      "expect": [
+        "distinct observation IDs",
+        "no automatic confirmed-profile merge"
+      ]
+    },
+    {
+      "id": "scope.cosmetic-change",
+      "given": "Only language, graphics and key bindings change; declared knowledge rules do not.",
+      "expect": [
+        "same knowledge profile",
+        "localization can change independently",
+        "no new profile solely for cosmetic settings"
+      ]
+    },
+    {
+      "id": "knowledge.legitimate-multivalue",
+      "given": "A mineral occurs in two dimensions; a machine has two energy costs for disjoint operating conditions.",
+      "expect": [
+        "preserve legitimate multiple facts",
+        "do not report definite conflict"
+      ]
+    },
+    {
+      "id": "governance.binding-cas",
+      "given": "One accepted change retracts a binding and another adds evidence; record content and record revision are unchanged.",
+      "expect": [
+        "target binding state differs",
+        "stale transaction rejected",
+        "no reactivation or evidence loss"
+      ]
+    },
+    {
+      "id": "governance.atomic",
+      "given": "A transaction creates one valid record and one record with an invalid required reference.",
+      "expect": [
+        "entire transaction rejected",
+        "source root unchanged",
+        "no partial acceptance"
+      ]
+    },
+    {
+      "id": "governance.replay-mismatch",
+      "given": "Same operation ID is submitted with different normalized content.",
+      "expect": [
+        "reject operation ID reuse",
+        "do not apply second change"
+      ]
+    },
+    {
+      "id": "repository.restore",
+      "given": "All temporary CI state and work database are lost.",
+      "expect": [
+        "fixed accepted source root and persistent source rebuild authoritative state",
+        "publication archive restored independently"
+      ]
+    },
+    {
+      "id": "types.pinned-history",
+      "given": "Release A uses type v1 and release B uses v2; an attempted re-registration changes the bytes of v1.",
+      "expect": [
+        "old release interpreted using pinned v1",
+        "same version different hash rejected",
+        "no rewriting historical type semantics"
+      ]
+    },
+    {
+      "id": "storage.single-update",
+      "given": "One of many objects is changed with an existing verified archive baseline.",
+      "expect": [
+        "previous protected blocks remain reachable",
+        "measure added block/index bytes and file count",
+        "no assertion of scale without measured results"
+      ]
+    },
+    {
+      "id": "publishing.pinned-session",
+      "given": "A client opens release A; current switches to B before the next index fetch.",
+      "expect": [
+        "client uses only A locators and snapshot",
+        "new client may see B",
+        "retry or explicit restart rather than mixing releases"
+      ]
+    },
+    {
+      "id": "publishing.retire",
+      "given": "An expired site release is cold archived while the supported game profile remains online.",
+      "expect": [
+        "historical game and release retention treated separately",
+        "retired release explicit",
+        "no silent latest substitution"
+      ]
+    },
+    {
+      "id": "publishing.withdraw",
+      "given": "A published evidence item must be withdrawn for a legitimate privacy or licensing reason.",
+      "expect": [
+        "authorized withdrawal overrides availability promise",
+        "no sensitive text repeated in notice",
+        "no claim that third-party copies vanish"
+      ]
+    },
+    {
+      "id": "docs.capacity",
+      "given": "Generate docs for one million synthetic records, multiple profiles and optional languages.",
+      "expect": [
+        "aggregate and partition navigation/body pages",
+        "measure actual file and byte count",
+        "fail capacity check rather than truncate"
+      ]
+    },
+    {
+      "id": "types.resource-budget",
+      "given": "A proposed schema contains remote refs, excessive recursion or costly regex.",
+      "expect": [
+        "reject or explicit unsupported within configured resource budget",
+        "no automatic network fetch or plugin execution"
+      ]
+    },
+    {
+      "id": "llm.static-l1",
+      "given": "A reader can only fetch ordinary HTML or Markdown links and cannot run JavaScript or compute hashes.",
+      "expect": [
+        "navigate by pack/profile/type/name range to bounded document",
+        "stable snapshot citation",
+        "report navigation hops and page bytes"
+      ]
+    },
+    {
+      "id": "query.orthogonal-status",
+      "given": "A bounded search returns one disputed matching record, then exceeds its budget.",
+      "expect": [
+        "found and disputed and truncated can coexist",
+        "no confirmed_absent",
+        "continuation or explicit limit"
+      ]
+    },
+    {
+      "id": "security.canonical-input",
+      "given": "Original JSON contains duplicate keys, unsafe numeric tokens or lone surrogates; valid non-BMP keys exercise UTF-16 ordering.",
+      "expect": [
+        "strict parsing before information loss",
+        "invalid inputs rejected",
+        "Python and JS canonical bytes and hashes match for valid vectors"
+      ]
+    },
+    {
+      "id": "release.hash-dag",
+      "given": "A proposed immutable snapshot refers back to the future release hash.",
+      "expect": [
+        "reject cyclic hash dependency",
+        "release points to snapshot and docs without reverse hash reference"
+      ]
+    },
+    {
+      "id": "scope.pinned-mapping",
+      "given": "A new snapshot changes resource mapping but shares the same recipe content with its predecessor.",
+      "expect": [
+        "older snapshot resolves old mapping",
+        "new snapshot resolves new mapping",
+        "derived caches not keyed only by content hash"
       ]
     }
   ]
