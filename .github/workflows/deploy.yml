@@ -1,0 +1,39 @@
+name: Deploy MPKB preview (assets only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mpkb-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_WORKERS_SUBDOMAIN: ${{ vars.CF_WORKERS_SUBDOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and test
+        run: bash tests/run.sh
+      - name: Build public assets
+        run: |
+          test -n "$CF_WORKERS_SUBDOMAIN"
+          python src/compiler.py --subdomain "$CF_WORKERS_SUBDOMAIN"
+      - name: Publish content, then entry point
+        run: |
+          set -euo pipefail
+          for node in data index docs web; do
+            npx --yes wrangler@4 deploy --config "deploy/$node.json"
+            name="mpkb-$node"
+            if [ "$node" != web ]; then name="$name-00"; fi
+            curl --fail --retry 4 "https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev/health.json"
+          done
