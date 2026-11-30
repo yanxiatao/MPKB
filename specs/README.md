@@ -1,27 +1,28 @@
 # MPKB 规范索引
 
-状态：架构评审修订版（0.2.0-draft），目标知识协议 MPKS 0.2.0-draft。当前仍是设计基线，并非已实现或稳定协议。旧 schema=1 原型不构成兼容性约束；允许替换旧格式、编译器、SDK 与前端组件。原型仍可运行，Git 历史保留，无真实数据迁移义务。
-
-## 核心规范
+状态：0.3.0-draft（分层、离线优先、联邦与外部资源统一基线）。目标 MPKS 0.3.0-draft。架构重建期间不考虑旧原型及旧草案历史兼容，允许直接替换代码、格式、Schema、SDK、部署模板；不开发迁移器/双轨。新协议未实现，游戏版本区分和新架构自身的发布回滚仍需保留。
 
 | 规范 | 职责 |
 | --- | --- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 五个核心模块、20 项强制原则、依赖及边界 |
-| [KNOWLEDGE.md](KNOWLEDGE.md) | 七类核心对象、证据、状态及引用 |
-| [IDENTITY.md](IDENTITY.md) | 资源坐标、逻辑身份、规范化及哈希 |
-| [SCOPE.md](SCOPE.md) | Pack Release / Profile / Observation、范围及覆盖 |
-| [TYPES.md](TYPES.md) | 三档类型扩展、身份键和冲突 |
-| [REPOSITORY.md](REPOSITORY.md) | 权威源、事务、并发、重放与最小治理 |
-| [STORAGE.md](STORAGE.md) | 静态分片、定位、增量、容量与归档 |
-| [PUBLISHING.md](PUBLISHING.md) | 不可变 Release、发布顺序、历史、撤回 |
-| [QUERY.md](QUERY.md) | 只读会话、状态、分页、预算与 L1–L3 |
-| [ROADMAP.md](ROADMAP.md) | 纵向闭环、阶段验收、待定决策 |
-| [examples/README.md](examples/README.md) | 合成场景及预期 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 五核心模块与 48 项架构原则 |
+| [KNOWLEDGE.md](KNOWLEDGE.md) | 七类核心持久化对象、源绑定与有效投影 |
+| [LAYERS.md](LAYERS.md) | 原版、Mod 通用、联动、包差异及组合 |
+| [SCOPE.md](SCOPE.md) | MC 版本、Profile、适用性、证据、覆盖 |
+| [IDENTITY.md](IDENTITY.md) | 资源/变体/集合、身份、跨分区引用及 JCS |
+| [TYPES.md](TYPES.md) | 通用类型及扩展、安全和业务语义 |
+| [EXTERNAL-RESOURCES.md](EXTERNAL-RESOURCES.md) | 外部 Wiki、教程、视频、文档、引用及检索 |
+| [REPOSITORY.md](REPOSITORY.md) | 权威分层源、授权、原子事务及恢复 |
+| [OFFLINE-ANALYSIS.md](OFFLINE-ANALYSIS.md) | 可选离线 Analyzer、缓存、报告契约 |
+| [CHANGE-DETECTION.md](CHANGE-DETECTION.md) | 机制指纹、影响与继承证据 |
+| [STORAGE.md](STORAGE.md) | 多级复用、分块、索引、容量及归档 |
+| [PUBLISHING.md](PUBLISHING.md) | 固定发布、保留、回滚与撤回 |
+| [FEDERATION.md](FEDERATION.md) | 联邦身份、目录、依赖、保留责任和信任 |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | 独立、分区、镜像部署 |
+| [QUERY.md](QUERY.md) | 只读会话、基线/包、资源目录、L1–L3 |
+| [ROADMAP.md](ROADMAP.md) | 纵向验收、阶段闸门及待定事项 |
+| [REVIEW-RESOLUTION.md](REVIEW-RESOLUTION.md) | 评审问题及历次修订追踪 |
+| [examples/README.md](examples/README.md) | 合成验收场景 |
 
-规范性术语见 ARCHITECTURE。各文档共同定义契约，冲突通过修订解决。JSON 片段是逻辑示例，不是已经通过正式 JSON Schema 的生产数据。M1 固定最小 Schema；M2 证明端到端闭环；后续规模化。预稳定期间允许破坏性变更，须记录原因与测试影响。
+规范性术语见 ARCHITECTURE。核心必须能在不启动 MC、不调用模型、不访问外部网站且无公共联邦目录的情况下运行。默认保留各已收录 MC 版本；每包仅公开当前受支持发行版；仍被依赖的基础层、短期发布及必要审计依照 PUBLISHING/FEDERATION 保留。外部链接是独立参考资源而非强制外站内容依赖。
 
-后续按实现需求补充详细治理、测试、安全、存储后端适配规范，并独立制定 LLM-AUTHORING 与 LLM-RETRIEVAL；不提前规定全部高级功能。旧 [原型格式](../docs/FORMAT.md) 仅供参考。
-
-## 评审修订
-
-见 [REVIEW-RESOLUTION.md](REVIEW-RESOLUTION.md)。本次未修改运行代码、部署配置或现有网站；验收场景尚未转化为自动执行的协议测试。
+各文档共同定义契约；冲突通过修订解决。JSON 片段为逻辑示例而非最终 Schema。M1 固定最小协议，M2 以合成数据/报告及两个本地静态源验证闭环，M4 规模化；LLM Authoring/Retrieval 及 Analyzer 仍为独立可选适配。旧 [原型格式](../docs/FORMAT.md) 仅是现有演示实现说明，无兼容要求。此次只改规范及合成场景，不修改运行代码或部署配置。

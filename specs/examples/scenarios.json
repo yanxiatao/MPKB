@@ -1,7 +1,7 @@
 {
   "synthetic": true,
-  "format": "mpkb-spec-scenarios-0.2-draft",
-  "note": "Semantic acceptance cases for future executable fixtures; not production schema or test results",
+  "format": "mpkb-spec-scenarios-0.3-draft",
+  "note": "Semantic acceptance cases for future executable fixtures; synthetic; not production schema or test results",
   "cases": [
     {
       "id": "identity.same-name",
@@ -14,10 +14,10 @@
     },
     {
       "id": "content.shared",
-      "given": "Two profiles use identical typed recipe payloads referring to the same registry/resource coordinates; their logical entities and evidence can differ.",
+      "given": "Two pack snapshots compose one Mod baseline with identical typed recipes and contextual resource coordinates; effective mappings and evidence may differ.",
       "expect": [
-        "same content hash",
-        "independent profile resource resolution and evidence",
+        "shared content and source layer where justified",
+        "independent effective mappings and applicability",
         "no assumed semantic equivalence"
       ]
     },
@@ -70,7 +70,7 @@
     },
     {
       "id": "governance.concurrent",
-      "given": "Two proposals have the same base source and target binding; one is applied first.",
+      "given": "Two proposals target the same source layer binding at one base source; one is applied first.",
       "expect": [
         "second proposal rejected as stale or explicitly rebuilt",
         "no silent overwrite"
@@ -196,9 +196,9 @@
     },
     {
       "id": "governance.binding-cas",
-      "given": "One accepted change retracts a binding and another adds evidence; record content and record revision are unchanged.",
+      "given": "One accepted change masks a source layer binding while another adds evidence; record content/revision are unchanged.",
       "expect": [
-        "target binding state differs",
+        "layer binding state differs",
         "stale transaction rejected",
         "no reactivation or evidence loss"
       ]
@@ -257,11 +257,11 @@
     },
     {
       "id": "publishing.retire",
-      "given": "An expired site release is cold archived while the supported game profile remains online.",
+      "given": "An expired website Release and old pack version are retired; the MC baseline is still a protected root and is used by a current pack.",
       "expect": [
-        "historical game and release retention treated separately",
-        "retired release explicit",
-        "no silent latest substitution"
+        "pack history and MC retention separate",
+        "explicit retired status",
+        "baseline and protected dependencies remain reachable"
       ]
     },
     {
@@ -301,9 +301,9 @@
     },
     {
       "id": "query.orthogonal-status",
-      "given": "A bounded search returns one disputed matching record, then exceeds its budget.",
+      "given": "A bounded search returns a disputed matching statically resolved result, then exceeds its budget.",
       "expect": [
-        "found and disputed and truncated can coexist",
+        "found and disputed and statically_resolved and truncated coexist",
         "no confirmed_absent",
         "continuation or explicit limit"
       ]
@@ -332,6 +332,295 @@
         "older snapshot resolves old mapping",
         "new snapshot resolves new mapping",
         "derived caches not keyed only by content hash"
+      ]
+    },
+    {
+      "id": "layers.mc-isolation",
+      "given": "Same Mod ID in MC 1.12.2 and 1.16.5 has different mechanics.",
+      "expect": [
+        "independent baseline snapshots",
+        "no implied cross-MC inheritance"
+      ]
+    },
+    {
+      "id": "layers.shared-baseline",
+      "given": "Two packs use the same MC and Mod general mechanism but differ in recipes.",
+      "expect": [
+        "maintain common source binding once",
+        "different effective views",
+        "shared unchanged assets"
+      ]
+    },
+    {
+      "id": "layers.mod-version-exception",
+      "given": "Packs use two releases of a Mod; one has a special machine rule.",
+      "expect": [
+        "exact artifact/version retained",
+        "target pack rule overrides baseline with evidence",
+        "no full Mod-history Wiki required"
+      ]
+    },
+    {
+      "id": "layers.mask-restore",
+      "given": "A pack masks a base recipe and later explicitly restores it.",
+      "expect": [
+        "masked recipe absent from effective indexes",
+        "restore selects fixed expected base",
+        "no accidental restoration of other branch"
+      ]
+    },
+    {
+      "id": "layers.override-mismatch",
+      "given": "A Mod update changes the target binding expected by an old override.",
+      "expect": [
+        "conflict or needs review",
+        "no automatic application to new revision"
+      ]
+    },
+    {
+      "id": "layers.branch-conflict",
+      "given": "Two independent dependency branches offer incompatible revisions for one target without precedence.",
+      "expect": [
+        "retain explicit conflict",
+        "no sorting or latest-wins"
+      ]
+    },
+    {
+      "id": "layers.cycle",
+      "given": "Two proposed layers form a dependency cycle.",
+      "expect": [
+        "reject combination",
+        "no unbounded traversal"
+      ]
+    },
+    {
+      "id": "layers.pinned-update",
+      "given": "A shared base publishes a new revision after two pack compositions are fixed.",
+      "expect": [
+        "old plans unchanged",
+        "new plan explicitly revalidates"
+      ]
+    },
+    {
+      "id": "layers.local-override-authority",
+      "given": "A community pack uses an upstream logical target and a locally owned replacement Record.",
+      "expect": [
+        "only local combination changed",
+        "target and selected identity preserved",
+        "upstream write denied"
+      ]
+    },
+    {
+      "id": "analysis.cache-context",
+      "given": "Identical JARs appear in packs with different configs and dependency sets.",
+      "expect": [
+        "reuse context-independent scan",
+        "context-specific conclusions keyed separately"
+      ]
+    },
+    {
+      "id": "analysis.cache-rule-version",
+      "given": "Analyzer or static evaluation rule changes while Mod bytes stay the same.",
+      "expect": [
+        "recompute affected analysis cache",
+        "unchanged knowledge Content hash not invalidated by tool version alone"
+      ]
+    },
+    {
+      "id": "analysis.missing-artifact",
+      "given": "Manifest lists a Mod whose JAR is not available.",
+      "expect": [
+        "partial coverage",
+        "no claim complete effective knowledge"
+      ]
+    },
+    {
+      "id": "analysis.unknown-script",
+      "given": "A script has an unresolved global recipe removal operation.",
+      "expect": [
+        "potential impact to related whole recipe domain",
+        "unresolved baseline not confirmed"
+      ]
+    },
+    {
+      "id": "analysis.declaration-v-runtime",
+      "given": "A configuration file contains a numeric declaration but a conditional implementation may ignore it.",
+      "expect": [
+        "confirm declaration only",
+        "actual behavior unknown or static prediction"
+      ]
+    },
+    {
+      "id": "analysis.static-only",
+      "given": "Synthetic artifact, config and script data are provided without Minecraft or any model.",
+      "expect": [
+        "bounded parsers no execution",
+        "produce report and candidate proposal"
+      ]
+    },
+    {
+      "id": "analysis.unsafe-input",
+      "given": "Archive contains path traversal or an oversized nested compressed entry; script requests arbitrary Java execution.",
+      "expect": [
+        "reject or bounded partial report",
+        "no arbitrary code execution or credential access"
+      ]
+    },
+    {
+      "id": "analysis.member-change",
+      "given": "Same recipe refers to OreDictionary or Tag, but target set members change.",
+      "expect": [
+        "same recipe Content when definition unchanged",
+        "effective relation index and relevant derived facts update"
+      ]
+    },
+    {
+      "id": "analysis.fingerprint-coverage",
+      "given": "Relevant method hash unchanged but possible transformer dependency is unexamined.",
+      "expect": [
+        "do not assert behavior equivalence",
+        "uncertainty propagated"
+      ]
+    },
+    {
+      "id": "analysis.attribution",
+      "given": "Config and another Mod change together, and observed difference can have multiple causes.",
+      "expect": [
+        "separate difference from cause attribution",
+        "do not invent unique cause"
+      ]
+    },
+    {
+      "id": "retention.pack-current",
+      "given": "A pack switches from release 1 to 2.",
+      "expect": [
+        "current catalog names release 2",
+        "release 1 explicit retired/unsupported by default",
+        "new architecture rollback window distinct"
+      ]
+    },
+    {
+      "id": "retention.protected-layer",
+      "given": "Old pack snapshot retired but a shared exact-version exception remains needed by another current pack.",
+      "expect": [
+        "retain dependency despite retirement",
+        "unreferenced old effective index may be cleaned"
+      ]
+    },
+    {
+      "id": "federation.standalone",
+      "given": "Fork deploys to a distinct static origin without joining public catalog.",
+      "expect": [
+        "self-contained query works",
+        "no official credentials or catalog needed"
+      ]
+    },
+    {
+      "id": "federation.authority",
+      "given": "Fork claims official namespace and publishes unrelated replacement data.",
+      "expect": [
+        "not automatically authorized",
+        "reject or isolate community branch"
+      ]
+    },
+    {
+      "id": "federation.pinned-catalog",
+      "given": "Catalog updates one partition while a client session has fixed an older catalog and release.",
+      "expect": [
+        "continue fixed dependency closure",
+        "no cross-session latest mixing"
+      ]
+    },
+    {
+      "id": "federation.external-retention",
+      "given": "Upstream local GC sees no local reference but a current downstream release pins it.",
+      "expect": [
+        "keep committed dependency or verified mirror",
+        "unmet promise blocks new advertising"
+      ]
+    },
+    {
+      "id": "federation.mirror",
+      "given": "Primary unavailable; authorized mirror returns expected immutable bytes.",
+      "expect": [
+        "verify hash and use mirror within budget",
+        "corrupt mirror rejected"
+      ]
+    },
+    {
+      "id": "federation.no-mirror",
+      "given": "All authorized copies of a required partition asset fail.",
+      "expect": [
+        "explicit unavailable or partial",
+        "not confirmed_absent"
+      ]
+    },
+    {
+      "id": "federation.catalog-trust",
+      "given": "An unauthorized publisher submits a manifest or uses an unapproved redirect.",
+      "expect": [
+        "reject admission or fetch",
+        "no credential leakage"
+      ]
+    },
+    {
+      "id": "external.resource-types",
+      "given": "Synthetic pack wiki, Mod documentation, tutorial article and video reference are entered manually.",
+      "expect": [
+        "independent resource records",
+        "search by kind, pack, Mod and topic",
+        "no external fetch required"
+      ]
+    },
+    {
+      "id": "external.version-scope",
+      "given": "A Mod video is tagged MC 1.12.2 but Mod version unknown; user opens a different MC version pack.",
+      "expect": [
+        "unknown or mismatch displayed as reference",
+        "not inferred current effective behavior"
+      ]
+    },
+    {
+      "id": "external.link-v-evidence",
+      "given": "A valid Wiki link is attached to an energy claim but no relevant source passage was checked.",
+      "expect": [
+        "resource accepted as link if policy permits",
+        "not verified evidence of claim"
+      ]
+    },
+    {
+      "id": "external.link-health",
+      "given": "Previously indexed tutorial link returns 403/404 or was never checked.",
+      "expect": [
+        "resource health recorded separately",
+        "core compile succeeds without source website",
+        "no game fact automatically removed"
+      ]
+    },
+    {
+      "id": "external.share-scope",
+      "given": "One guide covers multiple Mods and packs with known applicability constraints.",
+      "expect": [
+        "one reusable resource record",
+        "multiple typed subject associations",
+        "preserve separate applicability"
+      ]
+    },
+    {
+      "id": "external.safe-url",
+      "given": "Resource URL contains credentials, private-network redirect or dangerous non-HTTP scheme.",
+      "expect": [
+        "reject unsafe locator/check",
+        "do not fetch or execute external content"
+      ]
+    },
+    {
+      "id": "external.no-mirror-media",
+      "given": "A contribution contains a public video URL with unknown license.",
+      "expect": [
+        "store permitted metadata/link only",
+        "do not copy video or transcript",
+        "resource index included in storage budget"
       ]
     }
   ]
