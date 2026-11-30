@@ -2,7 +2,34 @@
 
 > 0.1 Preview · 静态优先的多整合包版本化知识库。当前所有数据均为虚构的测试 fixture，不能作为 E6E 或任何真实整合包的攻略使用。
 
-## Cloudflare 一键部署（四个独立节点）
+## Cloudflare 部署（维护者：复用当前 GitHub 仓库）
+
+**如果你已经拥有或 fork 了 MPKB，不要用下方的 Deploy to Cloudflare 模板按钮。** 官方按钮会为每个模板创建一个新的 Git 仓库，适用于首次复制项目的用户，不适用于已有仓库的维护者。
+
+### 方案 A：从 GitHub Actions 一次部署四个节点（推荐）
+
+复用当前仓库，无需创建新 Git 仓库。按照下文“免费 Cloudflare 部署”配置一次 GitHub Environment 的两个 Secrets 与账户子域名 Variable，然后在 [Actions → Deploy MPKB preview (assets only)](../../actions/workflows/deploy.yml) 点击 **Run workflow**。工作流按 data → index → docs → web 顺序部署。
+
+### 方案 B：Cloudflare Dashboard 导入现有仓库（无需自行创建 API Token）
+
+进入 [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)，选择 Create application → GitHub / Import a repository，连接 GitHub 后选择现有 MPKB 仓库。重复四次，每次仅创建 Worker，不创建 Git 仓库。保持同一个 Cloudflare 账户、生产分支 `main`、Workers Free 与以下名称：
+
+| 顺序 | Worker 名称 | Root directory |
+|---|---|---|
+| 1 | `mpkb-data-00` | `one-click/data` |
+| 2 | `mpkb-index-00` | `one-click/index` |
+| 3 | `mpkb-docs-00` | `one-click/docs` |
+| 4 | `mpkb-web` | `one-click/web` |
+
+四个项目的 Build command 均为 `npm run build`，Deploy command 均为 `npx wrangler deploy`。可选 Build watch paths 设为各自子目录（例如 `one-click/data/**`）。构建包更新前执行 `python scripts/prepare_deploy_buttons.py`，将更新后的模板提交到仓库。
+
+注意：各 Worker 的 Git 自动部署独立运行，无法保证跨节点发布顺序；真实数据版本应采用方案 A 的顺序部署，并先实现历史资产保留。不要同时开启两套自动部署机制。
+
+官方说明：[导入 Git 仓库](https://developers.cloudflare.com/workers/ci-cd/builds/)、[Monorepo 部署](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/)、[构建设置](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)。
+
+## Cloudflare 模板按钮（新用户复制项目，创建新仓库）
+
+**注意：每个按钮都会创建新的 Git 仓库；已有 MPKB 仓库的用户请使用上面的方案。**
 
 按表格顺序点击四个按钮，使用同一个 Cloudflare 账户并保留默认 Worker 名称。选择 Workers Free。四个项目均为 assets-only，无运行时 Worker 脚本。
 
