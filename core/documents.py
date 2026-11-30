@@ -1,6 +1,7 @@
 """Plain HTML effective summaries and bounded semantic navigation."""
 from html import escape
 import posixpath
+import json
 from collections import defaultdict
 from protocol.strict import canonical,digest,fail
 
@@ -11,6 +12,9 @@ def link(from_path,to_path,caption,anchor=None):
     return '<a href="'+esc(path)+'">'+esc(caption)+'</a>'
 def page(title,body):
     return ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+esc(title)+'</title><style>body{font:16px/1.65 system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#263238}article{border-top:1px solid #ccc;padding:1rem 0}a{color:#235ea4}code{overflow-wrap:anywhere}small{color:#556}table{border-collapse:collapse}td,th{padding:.3rem .6rem;border:1px solid #ccc}</style></head><body><main>'+body+'</main></body></html>').encode("utf-8")
+
+def display_value(value):
+    return value if isinstance(value,str) else json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"))
 
 def text_summary(s,c):
     p=s.get("resolved_payload",c["payload"]);t=c["type"]
@@ -27,12 +31,12 @@ def text_summary(s,c):
         if "processing_ticks" in p:detail+="; "+str(p["processing_ticks"])+" ticks"
         return title,detail
     if t=="mpkb:entity":return p["name"],p["resource"]["id"]
-    if t=="mpkb:fact":return p["predicate"],str(p["value"])
-    if t=="mpkb:relation":return p["predicate"],str(p["object"])
-    if t=="minecraft:membership":return p["collection"]["id"],str(p["member"])+" match="+p["match"]
-    if t=="mpkb:external_resource":return p["title"],p["kind"]+" · "+p["url"]+" · "+str(p["subjects"])
+    if t=="mpkb:fact":return p["predicate"],display_value(p["value"])
+    if t=="mpkb:relation":return p["predicate"],display_value(p["object"])
+    if t=="minecraft:membership":return p["collection"]["id"],display_value(p["member"])+" match="+p["match"]
+    if t=="mpkb:external_resource":return p["title"],p["kind"]+" · "+p["url"]+" · "+display_value(p["subjects"])
     if t=="mpkb:document":return p["title"]," | ".join(x["title"]+": "+x["text"] for x in p["sections"])
-    return s["id"],str(p)
+    return s["id"],display_value(p)
 
 def summary(s,c):
     title,detail=text_summary(s,c)
