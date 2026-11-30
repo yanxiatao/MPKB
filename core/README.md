@@ -19,3 +19,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory public-knowledge
 虚构知识，勿当实际游戏结论；无生产部署。当前协议测试、M2 本地 HTTP、smoke、Rspress 构建仍由 CI 执行。历史 [10k/100k 性能结果](https://github.com/yanxiatao/MPKB/actions/runs/46491498345) 仅物理合成基准；不含完整 M1/发布保留/真实包，不能作为新架构验收。新目标优先压缩实际体积和构建耗时；共享摘要及有界额外读取、磁盘辅助工作区、语义对账见 [STATIC-INDEX](../specs/STATIC-INDEX.md)、[BUILD](../specs/BUILD.md)、[ROADMAP](../specs/ROADMAP.md)。
 
 [Rspress 官方 Default](../README.md) 保留，唯一 HTML 正文与 URL 在 M2-R5/M4 整合。真实规模调查见 [research](../research/README.md)，仅仓库静态观测。
+
+## 物理重构测试结果
+
+[实测报告](../research/performance-object-index.md)：10k gate、十包及单包100k 均运行成功；单包耗时与 RSS 达标，索引体积和十包构建耗时仍需优化。独立语义对账和结构化摘要确定性修复已通过 CI；未完成全源流式化及真实规模验收。
