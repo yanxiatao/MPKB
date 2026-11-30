@@ -34,6 +34,22 @@ function unpack(page,encoded){
   return {row_hash,summary,target:{block:at(page.blocks,block),row,row_hash,content_hash},
     document:{path:documentPath,anchor:"r-"+rh},matches}
 }
+function unpackRow(page,index){
+  if(page.format==="mpkb-rows/1")return at(page.rows,index);
+  format(page,"mpkb-rows/2");
+  const entry=at(page.rows,index);
+  if(!Array.isArray(entry)||entry.length!==5)fail("invalid packed effective row");
+  const [rh,ch,block,row,fields]=entry;
+  const row_hash="sha256:"+rh,content_hash="sha256:"+ch;
+  if(!validHash(row_hash)||!validHash(content_hash)||!Number.isSafeInteger(row)||row<0||!Array.isArray(fields)||fields.length%2)fail("invalid packed row");
+  const semantic=Object.create(null);
+  for(let i=0;i<fields.length;i+=2){
+    const k=at(page.fields,fields[i]);
+    if(typeof k!=="string"||Object.hasOwn(semantic,k))fail("invalid packed semantic field");
+    semantic[k]=at(page.values,fields[i+1])
+  }
+  return {row_hash,content_hash,semantic,content:{block:at(page.blocks,block),row,content_hash}}
+}
 function localURL(s){const u=new URL(s);return u.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(u.hostname)}
 function validateURL(value,allowLocal=false){
   let u;try{u=new URL(value)}catch{fail("invalid URL","invalid_request")}
@@ -146,10 +162,10 @@ class Session{
     for(let depth=0;depth<=64;depth++){
       const page=await this.client.asset(loc,b,this);
       if(page.kind!==kind)fail("index kind mismatch");
-      if(page.format==="mpkb-index-leaf/1"||page.format==="mpkb-index-leaf/2"){
+      if(["mpkb-index-leaf/1","mpkb-index-leaf/2","mpkb-index-leaf/3"].includes(page.format)){
         if(!Array.isArray(page.entries))fail("invalid index entries");
         const entry=page.entries.find(e=>eq(e.key,k));
-        return entry?(page.format==="mpkb-index-leaf/2"?{...entry,packed:page}:entry):null
+        return entry?(page.format!=="mpkb-index-leaf/1"?{...entry,packed:page}:entry):null
       }
       if(page.format==="mpkb-index-range/2"){
         if(!Array.isArray(page.children)||!page.children.length||page.children.length>128)fail("invalid range directory");
@@ -171,6 +187,25 @@ class Session{
   async posting(entry,offset,limit,b){
     if(!entry)return [];
     if(!Number.isSafeInteger(entry.count)||entry.count<0)fail("invalid posting count");
+    if(entry.refs){
+      if(entry.count>4||!Array.isArray(entry.refs)||entry.refs.length!==entry.count||entry.packed?.format!=="mpkb-index-leaf/3")fail("invalid bounded summary refs");
+      const hits=[],pages=new Map();
+      for(const ref of entry.refs.slice(offset,offset+limit)){
+        if(!Array.isArray(ref)||ref.length!==3)fail("invalid summary reference");
+        const [block,row,match]=ref;
+        let p=pages.get(block);
+        if(!p){
+          const loc=at(entry.packed.summaries,block);
+          if(loc.bytes>96*1024)fail("summary block too large");
+          p=format(await this.client.asset(loc,b,this),"mpkb-summary/1");pages.set(block,p)
+        }
+        const hit=unpack(p,[row,0]);
+        hit.matches=at(entry.packed.matches,match);
+        if(!Array.isArray(hit.matches))fail("invalid relation matches");
+        hits.push(hit)
+      }
+      return hits
+    }
     if(entry.hits){
       if(!Array.isArray(entry.hits)||entry.count!==entry.hits.length)fail("posting count");
       const selected=entry.hits.slice(offset,offset+limit);
@@ -261,8 +296,8 @@ class Session{
       if(!hit||!eq(hit.context,this.context()))fail("hit belongs to another fixed view");
       const t=hit.target;
       if(hit.row_hash!==t.row_hash)fail("hit identity");
-      const block=format(await this.client.asset(t.block,b,this),"mpkb-rows/1");
-      const row=block.rows[t.row];
+      const block=await this.client.asset(t.block,b,this);
+      const row=unpackRow(block,t.row);
       if(!Number.isSafeInteger(t.row)||t.row<0||!row||row.row_hash!==t.row_hash||row.content_hash!==t.content_hash||
         await digest("effective-row",{semantic:row.semantic,content_hash:row.content_hash})!==row.row_hash)fail("effective row mismatch");
       // Ensure the caller-supplied row is in this pinned view, not simply a

@@ -57,34 +57,44 @@ def query_probe(tmp,store,view):
     finally:server.shutdown();server.server_close();thread.join()
 
 def run(total,rows_per_pack,probe=False):
-    if total<1 or rows_per_pack<1 or rows_per_pack>10000 or total>1000000:
-        raise ValueError("benchmark range")
-    seen={};roles=Counter();files=Counter();postings=Counter();keys=Counter()
+    if total<1 or rows_per_pack<1 or rows_per_pack>100000 or total>100000:
+        raise ValueError("benchmark range; 100k maximum in M2.1")
+    roles=Counter();files=Counter();postings=Counter();keys=Counter()
     start=time.perf_counter();count=0;pack=0;max_partition=0;query=None;probe_seconds=0.0
-    while count<total:
-        n=min(rows_per_pack,total-count)
-        with TemporaryDirectory(prefix="mpkb-bench-") as tmp:
-            store=Store(tmp);writer=ContentWriter(store)
+    with TemporaryDirectory(prefix="mpkb-bench-") as tmp:
+        store=Store(tmp);writer=ContentWriter(store);first=None
+        while count<total:
+            n=min(rows_per_pack,total-count)
+            before=set(store.assets)
             v=build_view(store,writer,make_view(pack,n),"benchmark")
-            max_partition=max(max_partition,sum(x["bytes"] for x in store.assets.values()))
-            for path,loc in store.assets.items():
-                old=seen.get(path)
-                if old is not None:
-                    if old!=loc["hash"]:raise RuntimeError("immutable collision")
-                    continue
-                seen[path]=loc["hash"];roles[loc["node"]]+=loc["bytes"];files[loc["node"]]+=1
+            if first is None:first=v
+            new=set(store.assets)-before
+            max_partition=max(max_partition,sum(store.assets[p]["bytes"] for p in new))
             for kind,c in v["index_counts"].items():postings[kind]+=c["postings"];keys[kind]+=c["keys"]
-            if probe and pack==0:
-                begin=time.perf_counter();query=query_probe(tmp,store,v);probe_seconds=time.perf_counter()-begin
-        count+=n;pack+=1
-        if pack==1 or pack%10==0 or count==total:
-            print(json.dumps({"progress_rows":count,"packs":pack,"seconds":round(time.perf_counter()-start-probe_seconds,3)}),flush=True)
-    return {"mode":"physical-stage partition benchmark","rows":count,"packs":pack,"rows_per_pack":rows_per_pack,
-        "unique_paths":len(seen),"bytes_by_role":dict(roles),"files_by_role":dict(files),"total_bytes":sum(roles.values()),
-        "posting_counts":dict(postings),"index_key_counts":dict(keys),"peak_partition_bytes":max_partition,
-        "peak_rss_kib_linux":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,"wall_seconds":round(time.perf_counter()-start-probe_seconds,3),
+            count+=n;pack+=1
+            if pack==1 or pack%10==0 or count==total:
+                print(json.dumps({"progress_rows":count,"packs":pack,"seconds":round(time.perf_counter()-start,3)}),flush=True)
+        # Actual union of blocks across views sharing one writer. Exclude
+        # probe-only release and entrance assets, as in prior benchmarks.
+        breakdown=Counter()
+        for path,loc in store.assets.items():
+            roles[loc["node"]]+=loc["bytes"];files[loc["node"]]+=1
+            if path.startswith("data/content/"):breakdown["content"]+=loc["bytes"]
+            elif path.startswith("data/rows/"):breakdown["effective_rows"]+=loc["bytes"]
+            elif path.startswith("index/summary/"):breakdown["shared_summaries"]+=loc["bytes"]
+            elif path.startswith("index/"):breakdown["index_other"]+=loc["bytes"]
+        unique_paths=len(store.assets)
+        unique_content=len(writer.locators)
+        elapsed=time.perf_counter()-start
+        if probe:
+            begin=time.perf_counter();query=query_probe(tmp,store,first);probe_seconds=time.perf_counter()-begin
+    return {"mode":"physical-stage shared-store benchmark","rows":count,"packs":pack,"rows_per_pack":rows_per_pack,
+        "unique_content":unique_content,"reused_content_rows":count-unique_content,
+        "unique_paths":unique_paths,"bytes_by_role":dict(roles),"files_by_role":dict(files),"breakdown_bytes":dict(breakdown),"total_bytes":sum(roles.values()),
+        "posting_counts":dict(postings),"index_key_counts":dict(keys),"max_new_bytes_per_view":max_partition,
+        "peak_rss_kib_linux":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,"wall_seconds":round(elapsed,3),
         "query_first_partition":query,"query_probe_seconds":round(probe_seconds,3),
-        "limitations":["synthetic effective rows, not full M1 validation/analysis","view partitions, no release/asset root manifests or retained second release","no real LLM or hosting benchmark","not empirical knowledge distribution"]}
+        "limitations":["synthetic effective rows, not full M1 validation/analysis","shared physical store, excludes release/asset root manifests and retained second release","no real LLM or hosting benchmark","not empirical knowledge distribution"]}
 
 def gate(result):
     # Initial engineering thresholds, not production capacity guarantees.

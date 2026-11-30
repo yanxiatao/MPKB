@@ -6,7 +6,7 @@ from protocol.strict import canonical,digest,sha256,fail
 from protocol.model import key
 from .source import load_source
 from .effective import compile_view,POSITIVE
-from .storage import Store,ContentWriter,write_rows,write_index,norm_name,wire
+from .storage import Store,ContentWriter,write_rows,write_index,norm_name,wire,write_summaries
 from .documents import documents,navigation,summary,page,esc,link
 from .storage import label_ref
 
@@ -15,7 +15,7 @@ from .source import commit_id,git,safe_path
 from protocol.strict import loads
 import re
 
-RULES="mpkb-m2/2.1"
+RULES="mpkb-m2/3"
 KINDS=("identity","name","recipe_input","recipe_output","diagnostic_input","diagnostic_output","membership","subject","external_resource")
 
 def refkey(r):
@@ -99,6 +99,7 @@ def build_view(store,writer,view,instance):
         if t=="mpkb:external_resource":
             for sub in p["subjects"]:
                 add("external_resource",[sub["kind"],sub["id"]],i,{"declared_scope":sub["declared_scope"],"unresolved":sub.get("unresolved",False)},labels=[sub["id"]+" · "+p["title"]])
+    summary_refs=write_summaries(store,items,targets,doc["targets"])
     roots={}
     counts={}
     sizes={}
@@ -107,7 +108,7 @@ def build_view(store,writer,view,instance):
         for kb,(k,hits) in entries.items():
             for h in hits.values():h["matches"].sort(key=wire)
             normalized[kb]=[k,list(hits.values())]
-        roots[kind]=write_index(store,kind,normalized,sizes)
+        roots[kind]=write_index(store,kind,normalized,sizes,summary_refs)
         counts[kind]={"keys":len(entries),"postings":sum(len(hits) for k,hits in entries.values())}
     navigation(store,doc,view,nav)
     manifest={"format":"mpkb-view/1","view_id":view_id,"instance_id":instance,"metadata":meta,"doc_revision":revision,

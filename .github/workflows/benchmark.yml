@@ -1,8 +1,8 @@
-name: MPKB gated M2 performance
+name: MPKB gated M2 sharing performance
 on:
   workflow_dispatch:
   push:
-    branches: [m2-performance]
+    branches: [m2-sharing]
     paths:
       - 'core/**'
       - 'sdk/**'
@@ -49,10 +49,32 @@ jobs:
           node-version: '22'
       - run: python -m pip install -r protocol/requirements.txt
       - run: npm install --no-audit --no-fund
-      - name: 100k physical build after 10k gate
+      - name: 100k shared-store build after 10k gate
         run: python -m tools.benchmark --rows 100000 --query --output benchmark.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: physical-100000
+          path: benchmark.json
+
+  bench-100k-single:
+    needs: bench-100k
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r protocol/requirements.txt
+      - run: npm install --no-audit --no-fund
+      - name: Single large pack after shared-store test
+        run: python -m tools.benchmark --rows 100000 --rows-per-pack 100000 --query --output benchmark.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-100000-single
           path: benchmark.json

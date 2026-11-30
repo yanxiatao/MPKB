@@ -59,6 +59,7 @@ const tracked=new Client(a,{allowLocal:true,fetcher:(url,opts)=>{requests.push(u
 const tv=await tracked.open({pack});requests.length=0;
 const hit=await tv.recipesByOutput(ref("steel"));
 assert.ok(requests.every(x=>!x.includes("/data/")));
+assert.ok(requests.some(x=>x.includes("/index/summary/")),"small posting uses shared summary");
 await tv.get(hit.hits[0]);
 assert.ok(requests.some(x=>x.includes("/data/rows/")));
 assert.ok(requests.some(x=>x.includes("/data/content/")));

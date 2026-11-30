@@ -31,3 +31,15 @@ class SurveyTests(unittest.TestCase):
             r=survey(tmp,"gtnh","synthetic")
             self.assertIn("mods_directory_missing",r["errors"])
             self.assertEqual(r["coverage"],"partial")
+
+class RepoSurveyTests(unittest.TestCase):
+    def test_categories_are_disjoint_and_quest_paths_distinct(self):
+        from tools.repo_survey import summarize
+        def entry(path,sha='a',size=10):return {'path':path,'sha':sha,'size':size,'type':'blob','mode':'100644'}
+        s=summarize([entry('config/betterquesting/DefaultQuests/Quests/a.json'),entry('config/betterquesting/DefaultQuests/QuestLines/a.json'),entry('kubejs/server_scripts/a.js'),entry('kubejs/data/x/recipes/a.json'),entry('kubejs/data/y/recipes/b.json')])
+        self.assertEqual(s['tracked_blobs'],5)
+        self.assertEqual(s['path_counts']['betterquesting_quest_definition_json'],1)
+        self.assertEqual(s['path_counts']['betterquesting_questline_json'],1)
+        self.assertEqual(s['categories']['recipe_json'],{'files':2,'bytes':20,'unique_blobs':1})
+        self.assertEqual(s['categories']['quest_file']['files'],2)
+        self.assertEqual(s['runtime_registration'],'unknown')

@@ -66,3 +66,12 @@ python -m tools.survey --sample gtnh --root /path/to/gtnh/minecraft --version IN
 ```
 
 统计本地 JAR、静态配方 JSON、标签 JSON、语言键观测、class、脚本、配置和任务文件。只读取明确目录，不执行 Mod/脚本，不读取账号、存档或日志，不下载整合包；动态注册/实际生效仍 unknown。只有拿到实际样本报告后才用它们校准合成负载；不能把这些文件计数当成游戏完整知识数。
+
+## 6. M2.1 第二轮物理优化
+
+- `mpkb-rows/2`：页内字段/值/Content Block 定位字典，保留完整有效语义；展开后 row_hash 使用原独立 JCS 哈希域，不改变证据、条件或有效行身份。
+- `mpkb-index-leaf/3`：至多四个命中的小 posting 可引用本 View 的共享摘要块（每块至多 96 KiB），大 posting 仍内联覆盖摘要。SDK 按需读取摘要并保持原查询结果格式、角色匹配和固定 View 绑定；不读取完整 Row/Content，超预算明确失败/不完整。按实际测试校准，不保证任意多组 join 都满足软预算。
+- 多包容量实验使用同一个物理 Store 和 ContentWriter，记录唯一正文数与复用行数；此前独立分区实验没有模拟真实共享 writer。独立有效行及固定文档修订仍保留；暂不引入跨包基础+差量索引或共享证据导致范围混淆。
+- Actions 先跑单包 1 万行（原门槛不变），通过后才跑十包各万行，成功后再测单包十万行；不自动测试百万行。实验仍不等于完整源校验或真实包运行分析。
+
+三份公开仓库固定提交调查结果见 [research/pack-surveys.json](../research/pack-surveys.json)；[调查说明](../research/README.md)记录边界与复现方法。

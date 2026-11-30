@@ -1,0 +1,191 @@
+{
+  "format": "mpkb-public-repo-survey/1",
+  "method": "Complete GitHub recursive tree metadata; mutually exclusive path classification, fixed commits; no game execution or distribution archive inspection.",
+  "limitations": [
+    "counts are tracked files, not effective recipes/items/quests",
+    "JAR contents and dynamic registrations are not included",
+    "normal/expert shared data and default branch snapshots are not exact installed packs",
+    "only aggregate metadata saved; no upstream file contents mirrored"
+  ],
+  "samples": [
+    {
+      "sample": "e6e",
+      "repository": "EnigmaticaModpacks/Enigmatica6",
+      "commit": "edf25e0f50ce6b8ff052f7d10ff3c748bb90eafe",
+      "tree": "78ad67f3331ef2b1954d01f11fb71cf548b1505f",
+      "minecraft": "1.16.5",
+      "tree_complete": true,
+      "tracked_blobs": 3150,
+      "gitlinks": 0,
+      "symlink_blobs": 0,
+      "categories": {
+        "config": {
+          "files": 971,
+          "bytes": 2052797,
+          "unique_blobs": 878
+        },
+        "jar": {
+          "files": 1,
+          "bytes": 252038,
+          "unique_blobs": 1
+        },
+        "language": {
+          "files": 140,
+          "bytes": 3245922,
+          "unique_blobs": 113
+        },
+        "other": {
+          "files": 1064,
+          "bytes": 27052758,
+          "unique_blobs": 997
+        },
+        "quest_file": {
+          "files": 93,
+          "bytes": 1646879,
+          "unique_blobs": 93
+        },
+        "recipe_json": {
+          "files": 18,
+          "bytes": 730811,
+          "unique_blobs": 18
+        },
+        "script": {
+          "files": 852,
+          "bytes": 3213493,
+          "unique_blobs": 812
+        },
+        "tag_json": {
+          "files": 11,
+          "bytes": 15563,
+          "unique_blobs": 9
+        }
+      },
+      "path_counts": {
+        "kubejs_server_scripts": 817,
+        "kubejs_client_scripts": 26,
+        "kubejs_startup_scripts": 9,
+        "ftbquest_chapter_files": 38,
+        "betterquesting_quest_definition_json": 0,
+        "betterquesting_questline_json": 0
+      },
+      "coverage": "partial",
+      "runtime_registration": "unknown",
+      "metadata_observations": {
+        "source_path": "MODLIST.md",
+        "heading": "## Enigmatica6 - 1.13.0",
+        "jar_links": 357,
+        "notes": "Shared normal/expert repository; not an installed E6E manifest."
+      }
+    },
+    {
+      "sample": "atm9",
+      "repository": "AllTheMods/ATM-9",
+      "commit": "255ca23b91cebbb57130074e0bf7b86c266ac2a6",
+      "tree": "2c825d63da7d40f37d4ab0e4b41278bd3832b887",
+      "minecraft": "1.20.1",
+      "tree_complete": true,
+      "tracked_blobs": 1368,
+      "gitlinks": 0,
+      "symlink_blobs": 0,
+      "categories": {
+        "config": {
+          "files": 177,
+          "bytes": 916234,
+          "unique_blobs": 172
+        },
+        "language": {
+          "files": 25,
+          "bytes": 8245020,
+          "unique_blobs": 25
+        },
+        "other": {
+          "files": 662,
+          "bytes": 45922353,
+          "unique_blobs": 648
+        },
+        "quest_file": {
+          "files": 145,
+          "bytes": 2725763,
+          "unique_blobs": 145
+        },
+        "recipe_json": {
+          "files": 202,
+          "bytes": 99118,
+          "unique_blobs": 201
+        },
+        "script": {
+          "files": 139,
+          "bytes": 822020,
+          "unique_blobs": 132
+        },
+        "tag_json": {
+          "files": 18,
+          "bytes": 4957,
+          "unique_blobs": 15
+        }
+      },
+      "path_counts": {
+        "kubejs_server_scripts": 96,
+        "kubejs_client_scripts": 19,
+        "kubejs_startup_scripts": 24,
+        "ftbquest_chapter_files": 67,
+        "betterquesting_quest_definition_json": 0,
+        "betterquesting_questline_json": 0
+      },
+      "coverage": "partial",
+      "runtime_registration": "unknown",
+      "metadata_observations": {
+        "source_path": "config/crash_assistant/modlist.json",
+        "entries": 435,
+        "notes": "Includes loader; not a verified release manifest."
+      }
+    },
+    {
+      "sample": "gtnh",
+      "repository": "GTNewHorizons/GT-New-Horizons-Modpack",
+      "commit": "488755505ed08eb7a48e2c6f90a4b0cb286fa867",
+      "tree": "67b1d187110968a7fa8ca2a3169e37e2a25afd01",
+      "minecraft": "1.7.10",
+      "tree_complete": true,
+      "tracked_blobs": 9390,
+      "gitlinks": 0,
+      "symlink_blobs": 0,
+      "categories": {
+        "config": {
+          "files": 868,
+          "bytes": 149384091,
+          "unique_blobs": 862
+        },
+        "language": {
+          "files": 96,
+          "bytes": 2378942,
+          "unique_blobs": 34
+        },
+        "other": {
+          "files": 628,
+          "bytes": 16585676,
+          "unique_blobs": 498
+        },
+        "quest_file": {
+          "files": 7798,
+          "bytes": 14931271,
+          "unique_blobs": 7798
+        }
+      },
+      "path_counts": {
+        "kubejs_server_scripts": 0,
+        "kubejs_client_scripts": 0,
+        "kubejs_startup_scripts": 0,
+        "ftbquest_chapter_files": 0,
+        "betterquesting_quest_definition_json": 3809,
+        "betterquesting_questline_json": 3983
+      },
+      "coverage": "partial",
+      "runtime_registration": "unknown",
+      "metadata_observations": {
+        "source_path": "README.md",
+        "notes": "README describes 2.9.0 and a questbook with over 3500 quests; default branch is not pinned to a shipped release tag."
+      }
+    }
+  ]
+}

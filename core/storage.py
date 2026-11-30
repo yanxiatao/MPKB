@@ -100,16 +100,43 @@ class ContentWriter:
                 self.locators[x["content_hash"]]={"block":loc,"row":i,"content_hash":x["content_hash"]}
         return self.locators
 
+class RowPage:
+    """Lossless dictionaries for semantic fields and direct content locators."""
+    def __init__(self):
+        self.fields=[];self.values=[];self.blocks=[];self.rows=[]
+        self.field_map={};self.value_map={};self.block_map={}
+    def add(self,i,contents):
+        sem=i["semantic"];ch=i["content_hash"];c=contents[ch]
+        fields=[]
+        for k,v in sorted(sem.items()):
+            field=CompactPage.intern(k,self.fields,self.field_map)
+            value=CompactPage.intern(v,self.values,self.value_map)
+            fields.extend((field,value))
+        block=CompactPage.intern(c["block"],self.blocks,self.block_map)
+        self.rows.append([i["row_hash"][7:],ch[7:],block,c["row"],fields])
+    def envelope(self):
+        return {"format":"mpkb-rows/2","fields":self.fields,"values":self.values,"blocks":self.blocks,"rows":self.rows}
+
 def write_rows(store,items,contents):
-    make=lambda rows:{"format":"mpkb-rows/1","rows":rows}
-    entries=[{"row_hash":i["row_hash"],"semantic":i["semantic"],"content_hash":i["content_hash"],
-              "content":contents[i["content_hash"]]} for i in items]
-    entries.sort(key=lambda r:r["row_hash"])
     targets={}
-    for part in grouped(entries,make):
-        loc=store.block("data/rows",make(part),"data",BLOCK_HARD)
-        for i,r in enumerate(part):
-            targets[r["row_hash"]]={"block":loc,"row":i,"row_hash":r["row_hash"],"content_hash":r["content_hash"]}
+    def emit(part):
+        p=RowPage()
+        for i in part:p.add(i,contents)
+        value=p.envelope()
+        if len(wire(value))>BLOCK_TARGET and len(part)>1:
+            m=len(part)//2;emit(part[:m]);emit(part[m:]);return
+        loc=store.block("data/rows",value,"data",BLOCK_HARD)
+        for j,i in enumerate(part):
+            rh=i["row_hash"]
+            targets[rh]={"block":loc,"row":j,"row_hash":rh,"content_hash":i["content_hash"]}
+    part=[];size=512
+    for i in sorted(items,key=lambda x:x["row_hash"]):
+        # A conservative estimate; actual packed size is checked above.
+        n=200+len(wire(i["semantic"]))
+        if part and size+n>BLOCK_TARGET*2:
+            emit(part);part=[];size=512
+        part.append(i);size+=n
+    if part:emit(part)
     return targets
 
 SUMMARY_FIELDS=("title","text","type","state","applicability","claim_kind","polarity","cell","impact","domain")
@@ -145,12 +172,47 @@ def _posting_page(hits):
     p=CompactPage()
     return p.envelope("mpkb-posting/2",hits=[p.hit(h) for h in hits])
 
-def _index_page(kind,entries):
-    p=CompactPage();out=[]
+def _index_page(kind,entries,summary_refs):
+    p=CompactPage();out=[];summaries=[];summary_map={}
     for _,entry,_ in entries:
         if "posting" in entry:out.append(entry)
+        elif len(entry["hits"])<=4 and all(h["row_hash"] in summary_refs for h in entry["hits"]):
+            refs=[]
+            for h in entry["hits"]:
+                loc,row=summary_refs[h["row_hash"]]
+                block=p.intern(loc,summaries,summary_map)
+                match=p.intern(h["matches"],p.matches,p._matches)
+                refs.append([block,row,match])
+            out.append({"key":entry["key"],"count":entry["count"],"refs":refs})
         else:out.append({"key":entry["key"],"count":entry["count"],"hits":[p.hit(h) for h in entry["hits"]]})
-    return p.envelope("mpkb-index-leaf/2",kind=kind,entries=out)
+    return p.envelope("mpkb-index-leaf/3",kind=kind,entries=out,summaries=summaries)
+
+def write_summaries(store,items,targets,documents):
+    """One summary table per view; small postings share it across index kinds.
+
+    Keep blocks below 96 KiB for the four-reference cold-query bound.
+    Large postings retain covering inline summaries to avoid random fanout.
+    """
+    refs={}
+    def emit(part):
+        p=CompactPage()
+        for h in part:p.hit(h)
+        value=p.envelope("mpkb-summary/1")
+        if len(wire(value))>INDEX_TARGET:
+            if len(part)==1:return  # leave exceptionally large entries inline
+            mid=len(part)//2;emit(part[:mid]);emit(part[mid:]);return
+        loc=store.block("index/summary",value,"index",INDEX_HARD)
+        for j,h in enumerate(part):refs[h["row_hash"]]=(loc,j)
+    part=[];size=512;sizes={}
+    for i in items:
+        rh=i["row_hash"]
+        h={"row_hash":rh,"summary":i["summary"],"target":targets[rh],"document":documents[rh],"matches":[]}
+        n=_size_hint(h,sizes)
+        if part and size+n>INDEX_TARGET:
+            emit(part);part=[];size=512
+        part.append(h);size+=n
+    if part:emit(part)
+    return refs
 
 def _size_hint(h,cache):
     # Shared across all key occurrences. Conservative approximate independent
@@ -184,10 +246,11 @@ def write_posting(store,hits,sizes):
         pages=new
     return {"count":len(hits),"locator":store.block("index/posting",{"format":"mpkb-posting-directory/1","children":pages},"index",INDEX_HARD)}
 
-def write_index(store,kind,items,sizes=None):
+def write_index(store,kind,items,sizes=None,summary_refs=None):
     # Sorted full-key hash ranges pack unrelated small postings together.
     # Lookup compares full canonical key; equal hashes are kept together.
     sizes={} if sizes is None else sizes
+    summary_refs={} if summary_refs is None else summary_refs
     entries=[]
     for kb,(k,hits) in items.items():
         ordered=sorted(hits,key=lambda hit:hit["row_hash"])
@@ -197,12 +260,17 @@ def write_index(store,kind,items,sizes=None):
         if n>INDEX_TARGET*3//4:
             entry["posting"]=write_posting(store,ordered,sizes)
             n=len(wire(entry))+32
-        else:entry["hits"]=ordered
+        else:
+            entry["hits"]=ordered
+            if len(ordered)<=4 and all(h["row_hash"] in summary_refs for h in ordered):
+                # Include full locator estimate; actual shared directory/leaf
+                # is measured at emit time.
+                n=len(kb)+64+sum(220+len(wire(h["matches"])) for h in ordered)
         entries.append((hashlib.sha256(kb).hexdigest(),entry,n))
     entries.sort(key=lambda x:(x[0],wire(x[1]["key"])))
     children=[]
     def emit(chunk):
-        value=_index_page(kind,chunk)
+        value=_index_page(kind,chunk,summary_refs)
         if len(wire(value))>INDEX_TARGET and len(chunk)>1:
             mid=len(chunk)//2
             while mid<len(chunk) and chunk[mid-1][0]==chunk[mid][0]:mid+=1

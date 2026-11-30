@@ -130,6 +130,31 @@ class M2Tests(unittest.TestCase):
             self.assertIn("../../summary/00001.html#r-",html)
             self.assertLessEqual(len(html.encode()),96*1024)
 
+    def test_shared_content_and_packed_rows(self):
+        from core.storage import Store,ContentWriter,write_rows,write_summaries
+        from core.build import build_view
+        from tools.benchmark import make_view
+        from collections import Counter
+        store=Store(self.base/"shared-physical")
+        writer=ContentWriter(store)
+        first=build_view(store,writer,make_view(0,50),"benchmark")
+        old=set(writer.locators)
+        second=build_view(store,writer,make_view(1,50),"benchmark")
+        self.assertEqual(len(old),50)
+        self.assertEqual(len(writer.locators),55)
+        self.assertTrue(old<=set(writer.locators))
+        self.assertNotEqual(first["view_id"],second["view_id"])
+        packed=[loads((store.root/p).read_bytes()) for p in store.assets if p.startswith("data/rows/")]
+        self.assertTrue(packed and all(p["format"]=="mpkb-rows/2" for p in packed))
+        # Semantic hash after lossless expansion must be exactly the same.
+        from protocol.strict import digest
+        for page in packed:
+            for rh,ch,block,row,fields in page["rows"]:
+                semantic={page["fields"][fields[i]]:page["values"][fields[i+1]] for i in range(0,len(fields),2)}
+                self.assertEqual("sha256:"+rh,digest("effective-row",{"semantic":semantic,"content_hash":"sha256:"+ch}))
+                self.assertIn(page["blocks"][block]["path"],store.assets)
+        self.assertTrue(any(p.startswith("index/summary/") for p in store.assets))
+
     def test_html_links_and_escaping(self):
         r,assets=verify(self.stage_a)
         v=next(v for v in r["views"] if v["kind"]=="pack")
