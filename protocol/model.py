@@ -161,7 +161,9 @@ def normalize_record(record, extensions=None):
     validate("knowledge",record)
     rule=rule_for(record,extensions)
     out=deepcopy(record)
-    rule.check(out["payload"])
+    # Built-in payloads already passed the knowledge schema above; extension
+    # checks are not represented by that schema and must still run before normalization.
+    if rule is not BUILTINS.get(out["type"]):rule.check(out["payload"])
     out["payload"]=rule.normalize(out["payload"])
     rule.check(out["payload"])
     out["scope"]=normalize_scope(out["scope"])
@@ -181,18 +183,22 @@ def normalize_record(record, extensions=None):
     out["slot"]=slot
     return out
 
-def content_hash(record, extensions=None):
-    r=normalize_record(record,extensions)
+def _content_hash_normalized(r):
     return digest("content",{k:r[k] for k in ("type","type_version","payload")})
 
-def claim_fingerprint(record, extensions=None):
-    r=normalize_record(record,extensions)
+def content_hash(record, extensions=None):
+    return _content_hash_normalized(normalize_record(record,extensions))
+
+def _claim_fingerprint_normalized(r,content=None):
     return digest("claim",{
         "type":r["type"],"type_version":r["type_version"],"slot":r["slot"],
         "claim_kind":r["claim_kind"],"polarity":r["polarity"],
         "scope":r["scope"],"condition":r["condition"],"domain":r["domain"],
-        "content_hash":content_hash(r,extensions),
+        "content_hash":_content_hash_normalized(r) if content is None else content,
     })
+
+def claim_fingerprint(record, extensions=None):
+    return _claim_fingerprint_normalized(normalize_record(record,extensions))
 
 def validate_catalog(catalog):
     validate("catalog",catalog)

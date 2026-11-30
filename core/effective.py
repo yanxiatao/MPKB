@@ -1,5 +1,8 @@
 """Compile fixed source into target-scoped effective records, before storage."""
-from protocol.compose import compose, scope_match, resolve_slot, resolution_map
+from protocol.compose import compose, _compose_normalized, scope_match, resolve_slot, resolution_map
+from .source import ValidatedSource
+from functools import lru_cache
+import json
 from protocol.model import key
 from protocol.strict import digest,fail
 
@@ -22,10 +25,11 @@ def environment(source,plan):
         return target,mods,True,d["id"],None
     return {"minecraft":plan["minecraft"]},[],True,"Minecraft "+plan["minecraft"],None
 
-def compile_view(source,plan):
+def compile_view(source,plan,*,stream=False,content_hasher=None):
     target,mods,complete,title,pack=environment(source,plan)
-    def context(record,required):
-        selectors=record["scope"]
+    @lru_cache(maxsize=2048)
+    def match_context(raw,required):
+        selectors=json.loads(raw)
         if not MOD_KEYS.intersection(selectors):
             return scope_match(selectors,target,required),target
         matches=[]
@@ -38,6 +42,8 @@ def compile_view(source,plan):
         if len(matches)==1 and not unknown and complete:return "match",matches[0]
         if not matches and not unknown and complete:return "no_match",target
         return "indeterminate",target
+    def context(record,required):
+        return match_context(key(record["scope"]),tuple(required))
     def related_reference(r):
         if r["type"]!="mpkb:external_resource":return True
         return any(
@@ -54,33 +60,40 @@ def compile_view(source,plan):
         impacted.update(r["domain"] for r in base if r["claim_kind"]=="effective_behavior")
     if plan["kind"]=="pack" and not complete:
         impacted.update(r["domain"] for r in base if r["claim_kind"]=="effective_behavior")
-    result=compose(base,source["overrides"] if pack else [],target,domain=plan.get("condition_domain"),
-        mappings=plan["mappings"],impacted_domains=impacted,context_for=context,expected_input_hash=plan.get("input_hash"))
-    records={r["id"]:r for r in base}
-    overrides={o["id"]:o for o in source["overrides"]}
+    selected_overrides=list(source["overrides"]) if pack else []
     table=resolution_map(plan["mappings"])
-    rows=[]
-    for row in result["rows"]:
-        if row["state"]=="masked":
-            candidates=[records[rid] for rid in row["candidate_ids"]]
-        else:candidates=[row["record"]]
-        for record in candidates:
-            resolved=resolve_slot(record["payload"],table)
-            status=row["applicability"]
-            if resolved is None and record["claim_kind"]!="reference":status="unknown"
-            # Preserve the source payload for sharing; effective payload changes
-            # only when symbolic references resolve to a provider.
-            semantic={k:row[k] for k in ("slot","claim_kind","cell","state","domain")}
-            semantic.update({"id":record["id"],"scope":record["scope"],"condition":record["condition"],
-                "polarity":record["polarity"],"applicability":status,"evidence":record["evidence"],
-                "target":context(record,())[1],"impact":"potential" if row["domain"] in result["unknown_domains"] or resolved is None else "changed" if "override" in row else "none_known"})
-            if "override" in row:
-                ov=overrides[row["override"]]
-                semantic["override"]={"id":ov["id"],"op":ov["op"],"reason":ov["reason"],"evidence":ov["evidence"]}
-                if "claim_ref" in row:semantic["override"]["claim_ref"]=row["claim_ref"]
-            content={k:record[k] for k in ("type","type_version","payload")}
-            if resolved is not None and key(resolved)!=key(content["payload"]):semantic["resolved_payload"]=resolved
-            rows.append((semantic,content))
+    if isinstance(source,ValidatedSource):
+        result=_compose_normalized(base,selected_overrides,target,domain=plan.get("condition_domain"),
+            impacted_domains=impacted,context_for=context,expected_input_hash=plan.get("input_hash"),
+            table=table,sort_rows=not stream,content_hasher=content_hasher)
+    else:
+        result=compose(base,selected_overrides,target,domain=plan.get("condition_domain"),
+            mappings=plan["mappings"],impacted_domains=impacted,context_for=context,expected_input_hash=plan.get("input_hash"))
+    records={r["id"]:r for r in base} if any(r["state"]=="masked" for r in result["rows"]) else {}
+    overrides={o["id"]:o for o in selected_overrides}
+    del base,selected_overrides
+    def effective_rows():
+        for row in result["rows"]:
+            if row["state"]=="masked":
+                candidates=[records[rid] for rid in row["candidate_ids"]]
+            else:candidates=[row["record"]]
+            for record in candidates:
+                resolved=resolve_slot(record["payload"],table)
+                status=row["applicability"]
+                if resolved is None and record["claim_kind"]!="reference":status="unknown"
+                # Preserve the source payload for sharing; effective payload changes
+                # only when symbolic references resolve to a provider.
+                semantic={k:row[k] for k in ("slot","claim_kind","cell","state","domain")}
+                semantic.update({"id":record["id"],"scope":record["scope"],"condition":record["condition"],
+                    "polarity":record["polarity"],"applicability":status,"evidence":record["evidence"],
+                    "target":context(record,())[1],"impact":"potential" if row["domain"] in result["unknown_domains"] or resolved is None else "changed" if "override" in row else "none_known"})
+                if "override" in row:
+                    ov=overrides[row["override"]]
+                    semantic["override"]={"id":ov["id"],"op":ov["op"],"reason":ov["reason"],"evidence":ov["evidence"]}
+                    if "claim_ref" in row:semantic["override"]["claim_ref"]=row["claim_ref"]
+                content={k:record[k] for k in ("type","type_version","payload")}
+                if resolved is not None and resolved!=content["payload"]:semantic["resolved_payload"]=resolved
+                yield semantic,content
     return {"kind":plan["kind"],"plan_id":plan["id"],"title":title,"target":target,"mods":mods,"inventory_complete":complete,
         "pack":None if pack is None else {"id":pack["id"],"name":pack["name"],"aliases":pack.get("aliases",[]),"projects":pack.get("projects",[]),"version":pack["current_version"]},
-        "coverage":source["coverage"],"input_hash":plan.get("input_hash"),"diagnostics":result["diagnostics"],"unknown_domains":result["unknown_domains"],"rows":rows}
+        "coverage":list(source["coverage"]),"input_hash":plan.get("input_hash"),"diagnostics":result["diagnostics"],"unknown_domains":result["unknown_domains"],"rows":effective_rows() if stream else list(effective_rows())}

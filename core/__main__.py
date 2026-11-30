@@ -3,7 +3,7 @@ import argparse
 import sys
 from pathlib import Path
 from protocol.strict import loads,canonical,ProtocolError,fail,sha256
-from .source import load_source,propose,git,commit_id
+from .source import open_source,propose,git,commit_id
 from .build import build,join_partitions
 from .publish import publish,rollback,verify
 from .interop import refresh
@@ -25,16 +25,16 @@ def main():
     args=p.parse_args()
     try:
         if args.cmd in ("validate-source","build"):
-            source,plans,prov=load_source(args.repo,args.commit,args.manifest)
             # Bind actual trusted code bytes even for a distinct knowledge repo.
             code_root=Path(__file__).resolve().parents[1]
             code_commit=git(code_root,"rev-parse","HEAD").decode().strip()
             if git(code_root,"status","--porcelain","--","core","protocol","sdk"):
                 fail("trusted compiler/protocol checkout must be clean")
-            prov["code_commit"]=commit_id(code_root,code_commit)
-            if args.cmd=="validate-source":
-                result={**prov,"records":len(source["knowledge"]),"views":[v["id"] for v in plans]}
-            else:result=build(args.repo,args.commit,args.output,instance=args.instance,selected=args.view,source=source,plans=plans,provenance=prov)
+            with open_source(args.repo,args.commit,args.manifest) as (source,plans,prov):
+                prov["code_commit"]=commit_id(code_root,code_commit)
+                if args.cmd=="validate-source":
+                    result={**prov,"records":len(source["knowledge"]),"views":[v["id"] for v in plans]}
+                else:result=build(args.repo,args.commit,args.output,instance=args.instance,selected=args.view,source=source,plans=plans,provenance=prov)
         elif args.cmd=="propose":result=propose(args.repo,args.base,args.batch,args.output)
         elif args.cmd=="join":result=join_partitions(args.part,args.output)
         elif args.cmd in ("publish","rollback"):

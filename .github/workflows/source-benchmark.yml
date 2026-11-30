@@ -1,0 +1,68 @@
+name: MPKB full source and physical performance
+on:
+  workflow_dispatch:
+  push:
+    branches: [m2-source]
+    paths:
+      - 'core/*.py'
+      - 'protocol/**'
+      - 'sdk/**'
+      - 'tools/benchmark*.py'
+      - 'tests/**'
+      - '.github/workflows/source-benchmark.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mpkb-source-performance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bench-10k:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r protocol/requirements.txt
+      - run: npm install --no-audit --no-fund
+      - name: Protocol, source and HTTP regression
+        run: |
+          bash tests/run.sh
+          python -m unittest discover -s tests/m2 -p 'test_*.py' -v
+          python -m tests.m2.serve_fixture
+      - name: 10k physical gate
+        run: python -m tools.benchmark --rows 10000 --gate --output physical-10k.json
+      - name: Full 10001-record fixed Git source and publication
+        run: python -m tools.benchmark_source --rows 10001 --batch-size 2000 --output source-10k.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-and-physical-10k
+          path: |
+            physical-10k.json
+            source-10k.json
+  bench-single-100k:
+    needs: bench-10k
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r protocol/requirements.txt
+      - run: npm install --no-audit --no-fund
+      - name: Previously canceled single-pack physical test
+        run: python -m tools.benchmark --rows 100000 --rows-per-pack 100000 --query --output physical-single.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-single-100k
+          path: physical-single.json

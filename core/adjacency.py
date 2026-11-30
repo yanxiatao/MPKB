@@ -58,13 +58,15 @@ def route(k):
     return _key(wire(k))
 
 class Work:
-    def __init__(self, path):
+    def __init__(self, path,*,create=True):
         self.db=sqlite3.connect(path)
         self.db.executescript("""
             PRAGMA journal_mode=OFF;
             PRAGMA synchronous=OFF;
             PRAGMA temp_store=FILE;
             PRAGMA cache_size=-16384;
+        """)
+        if create:self.db.executescript("""
             CREATE TABLE content(ch TEXT PRIMARY KEY, body BLOB NOT NULL) WITHOUT ROWID;
             CREATE TABLE rows(rh TEXT PRIMARY KEY,ch TEXT NOT NULL,sem BLOB NOT NULL,
               summary BLOB NOT NULL,title TEXT NOT NULL) WITHOUT ROWID;
@@ -94,8 +96,10 @@ class Work:
         return self.db.execute("SELECT count(*) FROM rows").fetchone()[0]
     def hashes(self):
         return (r[0] for r in self.db.execute("SELECT rh FROM rows ORDER BY rh"))
+    def raw_contents(self):
+        return self.db.execute("SELECT ch,body FROM content ORDER BY ch")
     def contents(self):
-        return ((h,json.loads(c)) for h,c in self.db.execute("SELECT ch,body FROM content ORDER BY ch"))
+        return ((h,json.loads(c)) for h,c in self.raw_contents())
     def row_items(self):
         for rh,ch,s in self.db.execute("SELECT rh,ch,sem FROM rows ORDER BY rh"):
             yield {"row_hash":rh,"content_hash":ch,"semantic":json.loads(s),"semantic_bytes":len(s)}
