@@ -48,7 +48,7 @@ allowed_origins 是本站维护者显式配置的静态资产来源许可（精�
 
 ## 2. 统一路由目录
 
-独立目录刷新 CLI/可选定期 CI 获取已配置 peer 的 local_catalog，校验格式、大小、来源、版本，生成本站及 peer 的 catalog.json 和同源静态 catalog/index.html。local_catalog 由本站当前 Release 生成，沿用 mpkb-catalog/1 格式，但顶层 instance_id 及所有条目 instance_id 必须为该实例、source=local，且只含本站当前支持记录；远程聚合目录不能代替它。路由源自声明 origin/固定入口，不能仅凭记录自报 ID 获得授权。核心构建不联网等待 peer，使用已接受的本地缓存或空目录；只刷新目录不重新构建知识，但所有影响同一物理节点的发布操作须遵守 PUBLISHING 串行写入及前态校验。目录条目含 pack_id、name、aliases、minecraft、supported_version、可选模式、instance_id、平台 project_refs、入口 URL、本地/远程标识、上次成功获取时间及 stale/unavailable 状态；本地记录从当前 Release 投影。catalog 可独立更新，仅作为发现提示，不作为不可变发布依赖。失败保留明确标 stale 的上次已知信息或不展示，并说明失败；不可把缓存当实时真值。1–100 包为每实例规模，非聚合网络总量。初始实验上限：显式配置 10 个直接 peer、每 peer 本地目录 200 条/512 KiB、聚合目录 2000 条/2 MiB；可配置并记录实际限值，另有总请求/时间预算。比如本站 100 包加 10 个各 100 包实例可达 1100 条。条目/字节超预算时按有界分页或明确不完整/来源不可用处理，不静默丢弃，也不递归抓取；HTML 同样按可读字节限制分页。
+独立目录刷新 CLI/可选定期 CI 获取已配置 peer 的 local_catalog，校验格式、大小、来源、版本，生成本站及 peer 的 catalog.json 和同源静态 catalog/index.html。local_catalog 由本站当前 Release 生成，初始采用 mpkb-catalog/1 格式（M2-R1 可直接修订，无兼容义务），但顶层 instance_id 及所有条目 instance_id 必须为该实例、source=local，且只含本站当前支持记录；远程聚合目录不能代替它。路由源自声明 origin/固定入口，不能仅凭记录自报 ID 获得授权。核心构建不联网等待 peer，使用已接受的本地缓存或空目录；只刷新目录不重新构建知识，但所有影响同一物理节点的发布操作须遵守 PUBLISHING 串行写入及前态校验。目录条目含 pack_id、name、aliases、minecraft、supported_version、可选模式、instance_id、平台 project_refs、入口 URL、本地/远程标识、上次成功获取时间及 stale/unavailable 状态；本地记录从当前 Release 投影。catalog 可独立更新，仅作为发现提示，不作为不可变发布依赖。失败保留明确标 stale 的上次已知信息或不展示，并说明失败；不可把缓存当实时真值。1–100 包为每实例规模，非聚合网络总量。初始实验上限：显式配置 10 个直接 peer、每 peer 本地目录 200 条/512 KiB、聚合目录 2000 条/2 MiB；可配置并记录实际限值，另有总请求/时间预算。比如本站 100 包加 10 个各 100 包实例可达 1100 条。条目/字节超预算时按有界分页或明确不完整/来源不可用处理，不静默丢弃，也不递归抓取；HTML 同样按可读字节限制分页。
 
 ```json
 {

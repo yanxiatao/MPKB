@@ -1052,7 +1052,8 @@
         "same logical effective projection and fixed-layout assets",
         "verify complete final closure before publication",
         "no requirement to load entire corpus at once",
-        "record peak disk and memory"
+        "record peak disk and memory",
+        "shared Content packing and locators follow one verified global plan independent of processing order"
       ]
     },
     {
@@ -1069,7 +1070,8 @@
       "expect": [
         "omit empty directions",
         "compact singleton references",
-        "object discovery retained"
+        "object discovery retained",
+        "verify no-edge objects against fixed discovery inputs independently of generated edges"
       ]
     },
     {
@@ -1117,7 +1119,8 @@
       "expect": [
         "deduplicate reads and enforce hard budgets",
         "allow smaller useful pages and continuation",
-        "do not duplicate large summaries merely for soft GET target"
+        "do not duplicate large summaries merely for soft GET target",
+        "single supported result can be obtained or explicitly split/rejected; no infinite empty continuation"
       ]
     },
     {
@@ -1181,7 +1184,8 @@
       "expect": [
         "same logical View ID",
         "different manifest allowed",
-        "empty and boundary vectors"
+        "empty and boundary vectors",
+        "unrelated pack changes do not change this logical view; layout-only changes affect only manifest"
       ]
     },
     {
@@ -1206,7 +1210,8 @@
       "expect": [
         "prefer storage/build benefit",
         "record latency and bytes",
-        "hard limits and useful continuation preserved"
+        "hard limits and useful continuation preserved",
+        "volume and build time are primary; file count and memory remain bounded; remote metadata cannot raise local hard budget"
       ]
     },
     {
