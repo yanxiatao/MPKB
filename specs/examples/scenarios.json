@@ -1,0 +1,164 @@
+{
+  "synthetic": true,
+  "format": "mpkb-spec-scenarios-draft",
+  "note": "Semantic acceptance cases, not production schema",
+  "cases": [
+    {
+      "id": "identity.same-name",
+      "given": "Two entities share the display name 钢锭 in the same environment but have distinct registry IDs.",
+      "expect": [
+        "two distinct logical IDs",
+        "name resolution is ambiguous",
+        "no automatic merge"
+      ]
+    },
+    {
+      "id": "content.shared",
+      "given": "Two environments bind an identical typed recipe payload with identical resolved logical references, using different evidence.",
+      "expect": [
+        "one content hash",
+        "separate scope bindings and evidence",
+        "no assumed logical equivalence from hash alone"
+      ]
+    },
+    {
+      "id": "scope.version",
+      "given": "Pack A 1.0 recipe consumes 2 units; Pack A 1.1 consumes 1 unit.",
+      "expect": [
+        "separate active revisions by environment",
+        "both historical snapshots accessible"
+      ]
+    },
+    {
+      "id": "scope.configuration",
+      "given": "Same pack release with two different configuration fingerprints has different effective recipes.",
+      "expect": [
+        "distinct environment identities",
+        "no default cross-configuration answer"
+      ]
+    },
+    {
+      "id": "scope.unknown",
+      "given": "A selector restricts a mod version, but the environment mod version is unknown.",
+      "expect": [
+        "indeterminate",
+        "not an unrestricted match"
+      ]
+    },
+    {
+      "id": "coverage.partial",
+      "given": "A query finds no recipe in a partially covered registry.",
+      "expect": [
+        "unknown, not confirmed_absent"
+      ]
+    },
+    {
+      "id": "coverage.error",
+      "given": "A required static index returns 404 or hash mismatch.",
+      "expect": [
+        "query error or explicitly incomplete result",
+        "not confirmed_absent"
+      ]
+    },
+    {
+      "id": "governance.conflict",
+      "given": "Two sources give different outputs for the same recipe in the same environment.",
+      "expect": [
+        "conflict record retains candidates and evidence",
+        "no latest-wins"
+      ]
+    },
+    {
+      "id": "governance.concurrent",
+      "given": "Two accepted-base proposals target the same revision; one is applied first.",
+      "expect": [
+        "second proposal is stale or explicitly rebased",
+        "no silent overwrite"
+      ]
+    },
+    {
+      "id": "governance.replay",
+      "given": "An already applied operation ID is submitted again.",
+      "expect": [
+        "idempotent result or explicit replay rejection",
+        "no duplicated revision"
+      ]
+    },
+    {
+      "id": "evidence.provenance",
+      "given": "A player submits an LLM-assisted summary of a source file.",
+      "expect": [
+        "production method llm_assisted",
+        "source file evidence remains distinct",
+        "no automatic verified status"
+      ]
+    },
+    {
+      "id": "reference.unresolved",
+      "given": "A proposal refers to a translated display name with multiple candidates.",
+      "expect": [
+        "explicit unresolved reference",
+        "not accepted into active snapshot"
+      ]
+    },
+    {
+      "id": "types.extension",
+      "given": "A registered synthetic extension type declares payload schema, references and index paths.",
+      "expect": [
+        "core stores it without special case",
+        "old reader returns raw content plus metadata"
+      ]
+    },
+    {
+      "id": "derivation.stale",
+      "given": "A deterministic calculation depends on a pinned recipe revision that is replaced.",
+      "expect": [
+        "old calculation remains reproducible",
+        "new view marks stale or recomputes"
+      ]
+    },
+    {
+      "id": "llm.disabled",
+      "given": "Both LLM integrations are absent.",
+      "expect": [
+        "manual and programmatic write",
+        "governance",
+        "build",
+        "static read all succeed"
+      ]
+    },
+    {
+      "id": "llm.retrieval",
+      "given": "A model infers a new recipe while answering a read-only question.",
+      "expect": [
+        "no persisted change",
+        "explicit separate proposal workflow required"
+      ]
+    },
+    {
+      "id": "publishing.interrupted",
+      "given": "New data assets are uploaded but publishing stops before switching the catalog.",
+      "expect": [
+        "old release and references remain usable",
+        "new release not advertised"
+      ]
+    },
+    {
+      "id": "index.large-posting",
+      "given": "A relation has more matches than fit within one block.",
+      "expect": [
+        "bounded paginated retrieval",
+        "no silent truncation"
+      ]
+    },
+    {
+      "id": "security.canonical",
+      "given": "Two objects differ only in object key order; another differs in ordered array elements.",
+      "expect": [
+        "same canonical hash for reordered object keys",
+        "different hash for reordered ordered arrays",
+        "reject duplicate keys"
+      ]
+    }
+  ]
+}

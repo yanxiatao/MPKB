@@ -2,6 +2,16 @@
 
 > 0.1 Preview · 静态优先的多整合包版本化知识库。当前所有数据均为虚构的测试 fixture，不能作为 E6E 或任何真实整合包的攻略使用。
 
+## 开发状态：基础架构重建
+
+当前 0.1 是可运行的虚构数据原型。项目已进入通用知识框架重建阶段，不要求兼容原型数据格式、SDK 或编译器，不导入真实整合包。优先实现模型无关的核心协议、治理、存储、读写接口及合成验收。LLM 生产与查询为两个独立可选模块。
+
+- [总体架构与设计规范](specs/ARCHITECTURE.md)
+- [规范索引](specs/README.md)
+- [重建路线及阶段验收](specs/ROADMAP.md)
+
+下文为现有 0.1 原型运行/部署说明，不代表新协议已实现。新架构通过验收后再替换原型，旧实现由 Git 历史保留。当前不需要部署。
+
 ## Cloudflare 部署（维护者：复用当前 GitHub 仓库）
 
 **如果你已经拥有或 fork 了 MPKB，不要用下方的 Deploy to Cloudflare 模板按钮。** 官方按钮会为每个模板创建一个新的 Git 仓库，适用于首次复制项目的用户，不适用于已有仓库的维护者。
@@ -102,7 +112,7 @@ fixtures/demo.json
 
 也可本地 `python src/compiler.py --subdomain YOUR_SUBDOMAIN`，再 `npx --yes wrangler@4 login`，依次运行 `npx --yes wrangler@4 deploy --config deploy/data.json`、`deploy/index.json`、`deploy/docs.json`、`deploy/web.json`。部署前检查名称不会覆盖既有项目。正式部署前锁定实测的 Wrangler 版本。
 
-注意：目前未实际连接 Cloudflare 部署。静态资产的免费额度以平台现行政策为准。部署配置不包含脚本入口、动态网关、R2、D1 或 KV。每节点文件数预检为 16000，单文件不超过 25 MiB。引用完整性测试仅在本地完成；线上部署目前仅检查 health probes。
+注意：0.1 原型的四节点静态部署已通过线上健康检查；Rspress 迁移版本已通过 CI，但尚未要求线上部署。静态资产的免费额度以平台现行政策为准。部署配置不包含脚本入口、动态网关、R2、D1 或 KV。每节点文件数预检为 16000，单文件不超过 25 MiB。引用完整性测试仅在本地完成；线上部署目前仅检查 health probes。
 
 ## 当前限制 / 后续路线
 
@@ -112,6 +122,6 @@ fixtures/demo.json
 - 客户端使用内存缓存，尚无 IndexedDB 持久缓存、生产链计算或在线模型 API。AI 功能仅复制上下文，用户可以粘贴到 DeepSeek 等工具。
 - 尚未进行正式许可选定或真实模组资源分发。公开仓库不等同于授予开源许可；请仓库所有者选择许可证后再对外发布。
 
-本地 Python 和 Node HTTP 查询测试已通过；当前执行环境的 Chromium 访问策略阻止了 localhost 页面加载，因此未完成浏览器 UI 自动化测试。
+现有原型 Python、Node HTTP 查询、Rspress 构建及 CI Playwright 浏览器测试已通过；新协议尚未实现。
 
-下一步：真实 E6E 运行时导出器 → 通用 Schema/适配器 → 增量发布及历史保留 → 百万级性能基准 → LLM 查询能力验证。
+下一步：MPKS 核心协议及跨语言一致性测试 → 治理 → 存储/发布 → 读写 SDK → 管理应用 → 两个独立的可选 LLM 适配 → 合成容量验证 → 真实整合包。详见 [重建路线](specs/ROADMAP.md)。
