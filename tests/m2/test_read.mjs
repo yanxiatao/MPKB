@@ -24,7 +24,7 @@ assert.equal(details.row.applicability,"statically_resolved");
 const alias=await view.resolveName("钢锭");
 assert.equal(alias.candidates.length,1);
 assert.equal(alias.candidates[0].kind,"object");
-assert.deepEqual(alias.candidates[0].coordinate,ref("steel"));
+assert.deepEqual({...alias.candidates[0].coordinate},ref("steel"));
 const resolved=await view.resolveObject(ref("steel"));
 assert.equal(resolved.object.directions.recipe_output,2);
 const fromName=await view.getObjectRelations(alias.candidates[0],"recipe_output");
