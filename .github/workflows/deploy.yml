@@ -35,5 +35,12 @@ jobs:
             npx --yes wrangler@4 deploy --config "deploy/$node.json"
             name="mpkb-$node"
             if [ "$node" != web ]; then name="$name-00"; fi
-            curl --fail --retry 4 "https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev/health.json"
+            # A newly deployed workers.dev route may temporarily return 404.
+            # Retry the health check, including 404, without redeploying.
+            url="https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev/health.json"
+            curl --fail --silent --show-error \
+              --connect-timeout 10 --max-time 15 \
+              --retry 12 --retry-delay 5 --retry-all-errors --retry-max-time 120 \
+              "$url" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") is True and d.get("node")==sys.argv[1], d' "$node"
+            echo "Verified $name"
           done
