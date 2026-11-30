@@ -1,0 +1,136 @@
+"""Plain HTML effective summaries and bounded semantic navigation."""
+from html import escape
+import posixpath
+from collections import defaultdict
+from protocol.strict import canonical,digest,fail
+
+def esc(s):return escape(str(s),quote=True)
+def link(from_path,to_path,caption,anchor=None):
+    path=posixpath.relpath(to_path,posixpath.dirname(from_path) or ".")
+    if anchor:path+="#"+anchor
+    return '<a href="'+esc(path)+'">'+esc(caption)+'</a>'
+def page(title,body):
+    return ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+esc(title)+'</title><style>body{font:16px/1.65 system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#263238}article{border-top:1px solid #ccc;padding:1rem 0}a{color:#235ea4}code{overflow-wrap:anywhere}small{color:#556}table{border-collapse:collapse}td,th{padding:.3rem .6rem;border:1px solid #ccc}</style></head><body><main>'+body+'</main></body></html>').encode("utf-8")
+
+def text_summary(s,c):
+    p=s.get("resolved_payload",c["payload"]);t=c["type"]
+    if t=="minecraft:recipe":
+        def refname(r):
+            if r["kind"]=="stack":return refname(r["variant"])+" [stack data]"
+            if r["kind"]=="variant":return refname(r["resource"])+" [variant]"
+            return r["id"]+(" [collection]" if r["kind"]=="collection" else "")
+        inputs=[x["role"]+" "+x["amount"]+" "+x["unit"]+" "+refname(x["ref"])+(" alt="+x["alternative_group"] if "alternative_group" in x else "")+(" optional" if x.get("optional") else "")+(" match="+x["match"] if "match" in x else "") for x in p["inputs"]]
+        outputs=[x["role"]+" "+x["amount"]+" "+x["unit"]+" "+refname(x["ref"])+" (p="+x["probability"]+")"+(" optional" if x.get("optional") else "") for x in p["outputs"]]
+        title=", ".join(refname(x["ref"]) for x in p["outputs"])
+        detail="; ".join(inputs)+" → "+"; ".join(outputs)
+        if "machine" in p:detail+="; machine="+refname(p["machine"])
+        if "processing_ticks" in p:detail+="; "+str(p["processing_ticks"])+" ticks"
+        return title,detail
+    if t=="mpkb:entity":return p["name"],p["resource"]["id"]
+    if t=="mpkb:fact":return p["predicate"],str(p["value"])
+    if t=="mpkb:relation":return p["predicate"],str(p["object"])
+    if t=="minecraft:membership":return p["collection"]["id"],str(p["member"])+" match="+p["match"]
+    if t=="mpkb:external_resource":return p["title"],p["kind"]+" · "+p["url"]+" · "+str(p["subjects"])
+    if t=="mpkb:document":return p["title"]," | ".join(x["title"]+": "+x["text"] for x in p["sections"])
+    return s["id"],str(p)
+
+def summary(s,c):
+    title,detail=text_summary(s,c)
+    # No silent truncation: oversized summaries explicitly link to detail.
+    small=detail if len(detail.encode())<=2048 else "详细内容较长；请读取固定详情。"
+    return {"title":title if len(title.encode())<=512 else s["id"],"text":small,
+        "detail_available":True,"type":c["type"],"state":s["state"],"applicability":s["applicability"],
+        "claim_kind":s["claim_kind"],"polarity":s["polarity"],"cell":s["cell"],"impact":s["impact"],"domain":s["domain"]}
+
+def documents(store,view,items,revision,instance):
+    root="docs/"+view["plan_id"]+"/"+revision
+    current="views-current/"+view["plan_id"]+"/index.html"
+    index=root+"/index.html"
+    context=instance+" · "+view["title"]+" · MC "+view["target"]["minecraft"]+" · "+str(view["target"].get("version","baseline"))+" · "+str(view["target"].get("profile","default"))+" · "+revision
+    results={};pages=[]
+    # Group by output/title for direct acquisition navigation. Stable row hash
+    # avoids accidental anchor collisions, including condition cells.
+    groups=defaultdict(list)
+    for row in items:groups[row["summary"]["title"]].append(row)
+    batch=[];size=0;page_no=0
+    def flush():
+        nonlocal batch,size,page_no
+        if not batch:return
+        path=root+"/summary/"+str(page_no).zfill(5)+".html";page_no+=1
+        parts=["<h1>有效知识摘要</h1><p>"+esc(context)+"</p><p>固定知识修订，可能已被替代。"+link(path,current,"核对当前知识")+" · "+link(path,index,"返回固定导航")+"</p>"]
+        for row,article in batch:
+            anchor="r-"+row["row_hash"][7:]
+            parts.append(article)
+            results[row["row_hash"]]={"path":path,"anchor":anchor}
+        raw=page(context,"".join(parts))
+        if len(raw)>96*1024:fail("HTML file budget")
+        store.put(path,raw,"docs");pages.append(path);batch=[];size=0
+    for title,rows in sorted(groups.items()):
+        for row in sorted(rows,key=lambda r:r["row_hash"]):
+            s,c=row["semantic"],row["content"]
+            _,detail=text_summary(s,c)
+            anchor="r-"+row["row_hash"][7:]
+            status=s["claim_kind"]+" · "+s["state"]+" · "+s["applicability"]+" · "+s["impact"]
+            prefix="屏蔽候选（不推荐为当前获取方式）：" if s["state"]=="masked" else "候选/参考（非确认事实）：" if s["state"]!="selected" or s["applicability"] not in {"confirmed","statically_resolved","inferred"} else ""
+            evidence="; ".join(e["method"]+" "+e["source"]+" ["+e["relation"]+"]" for e in s["evidence"])
+            if "override" in s:
+                evidence+="; override: "+s["override"]["reason"]+"; "+"; ".join(e["method"]+" "+e["source"] for e in s["override"]["evidence"])
+            article='<article id="'+anchor+'"><h2>'+esc(title)+'</h2><p><small>'+esc(context)+'</small></p><p>'+esc(prefix+detail)+'</p><p>状态：'+esc(status)+'；条件：'+esc(s["cell"])+'</p><p>来源：'+esc(s["id"])+'；证据：'+esc(evidence or "未建立")+'</p>'
+            if c["type"]=="mpkb:external_resource":
+                article+='<p><a rel="noopener noreferrer" href="'+esc(c["payload"]["url"])+'">外部参考链接（未自动验证正文）</a></p>'
+            article+="</article>"
+            n=len(article.encode())
+            if n>30*1024:fail("single HTML article exceeds M2 limit; split source document")
+            if batch and (size+n>28*1024 or len(batch)>=50):flush()
+            batch.append((row,article));size+=n
+    flush()
+    return {"root":root,"index":index,"current":current,"context":context,"targets":results,"summary_pages":pages}
+
+def navigation(store,doc,view,entries):
+    # Entries are exact aliases, display labels and relation keys, all pointing
+    # to the same fixed summary anchors; no separate per-alias body files.
+    root=doc["root"];nav=[]
+    for kind,values in sorted(entries.items()):
+        chunks=[];part=[];size=0
+        for label,dest in sorted(set(values)):
+            n=len(label.encode())+len(dest.encode())+90
+            if part and (size+n>24*1024 or len(part)>=160):
+                chunks.append(part);part=[];size=0
+            part.append((label,dest));size+=n
+        if part:chunks.append(part)
+        for i,chunk in enumerate(chunks):
+            path=root+"/nav/"+kind+"/"+str(i).zfill(5)+".html"
+            body="<h1>"+esc(kind)+"</h1><p>"+esc(doc["context"])+"</p><p>"+link(path,doc["index"],"固定导航")+"</p><ul>"
+            for label,dest in chunk:
+                dest,anchor=dest.split("#",1)
+                body+="<li>"+link(path,dest,label,anchor)+"</li>"
+            body+="</ul>"
+            raw=page(kind,body)
+            if len(raw)>96*1024:fail("navigation HTML budget")
+            store.put(path,raw,"docs")
+            nav.append((kind,chunk[0][0],chunk[-1][0],path))
+    # The initial pack landing page is bounded, with a second-level directory
+    # only if necessary. Links remain ordinary HTML.
+    index=doc["index"]
+    sections=[]
+    for i in range(0,len(nav),120):
+        chunk=nav[i:i+120]
+        path=root+"/navigation-"+str(i//120).zfill(4)+".html"
+        body="<h1>知识名称及关系导航</h1><p>"+esc(doc["context"])+"</p><p>"+link(path,index,"返回固定首页")+"</p><ul>"
+        for kind,a,b,dest in chunk:body+="<li>"+link(path,dest,kind+"："+a+" ～ "+b)+"</li>"
+        body+="</ul>"
+        raw=page(doc["context"],body)
+        if len(raw)>96*1024:fail("directory HTML budget")
+        store.put(path,raw,"docs")
+        sections.append((chunk[0][0]+"："+chunk[0][1],chunk[-1][0]+"："+chunk[-1][2],path))
+    body="<h1>"+esc(doc["context"])+"</h1><p>固定有效知识；不是游戏完整性保证。"+link(index,doc["current"],"核对当前知识")+"</p>"
+    if view["unknown_domains"]:body+="<p>未知影响："+esc(", ".join(view["unknown_domains"]))+"</p>"
+    body+="<p>覆盖：未知或部分（见机器清单中的具体覆盖记录）；未收录不等于不存在。</p><ul>"
+    if len(nav)<=120:
+        for k,a,b,path in nav:body+="<li>"+link(index,path,k+"："+a+" ～ "+b)+"</li>"
+    else:
+        for a,b,path in sections:body+="<li>"+link(index,path,a+" ～ "+b)+"</li>"
+    body+="</ul>"
+    raw=page(doc["context"],body)
+    if len(raw)>96*1024:fail("view landing HTML budget")
+    store.put(index,raw,"docs")

@@ -1,9 +1,9 @@
-name: MPKB M1 CI
+name: MPKB CI
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  protocol:
+  vertical-slice:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -16,6 +16,10 @@ jobs:
       - run: python -m pip install -r protocol/requirements.txt
       - run: npm install --no-audit --no-fund
       - run: bash tests/run.sh
+      - run: python -m unittest discover -s tests/m2 -p 'test_*.py' -v
+      - run: python -m tests.m2.serve_fixture
+      - name: Physical pipeline smoke benchmark
+        run: python -m tools.benchmark --rows 1000 --rows-per-pack 500
       - run: npm run site:build
       - name: Verify original Rspress template builds without old protocol
         run: |

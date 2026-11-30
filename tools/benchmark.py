@@ -1,0 +1,71 @@
+"""Synthetic physical-stage benchmark, not complete source validation."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import argparse,json,time,resource
+from collections import Counter
+from protocol.strict import sha256
+from core.build import build_view
+from core.storage import Store,ContentWriter
+from fixtures.synthetic import ref,recipe
+
+def make_view(pack,rows):
+    target={"minecraft":"1.12.2","loader":"forge","pack":"synthetic:pack-"+str(pack),"version":"1.0"}
+    pairs=[]
+    for i in range(rows):
+        suffix=str(i) if i%10 else str(pack)+"-"+str(i)
+        if i%20==1:
+            content={"type":"mpkb:entity","type_version":"1.0.0","payload":{"resource":ref("item-"+suffix),"name":"物品 "+suffix,"aliases":["Item "+suffix]}}
+            slot=["entity",content["payload"]["resource"]]
+            status="confirmed"
+        else:
+            p=recipe("recipe-"+suffix,"4" if i%10==0 else "2",ref("dusts","collection") if i%7==0 else ref("input-"+str(i%500)))
+            p["outputs"][0]["ref"]=ref("item-"+suffix)
+            if i%11==0:
+                p["inputs"].append({"ref":ref("catalyst"),"role":"catalyst","amount":"1","unit":"item"})
+                p["outputs"].append({"ref":ref("slag"),"role":"byproduct","amount":"1","unit":"item","probability":"0.1"})
+            content={"type":"minecraft:recipe","type_version":"1.0.0","payload":p}
+            slot=["recipe",p["recipe_type"],p["identity"]]
+            status="unknown" if i%17==0 else "statically_resolved"
+        state="masked" if i%23==0 else "selected"
+        sem={"id":"mpkb:synthetic/record/"+suffix,"slot":slot,"claim_kind":"effective_behavior","cell":None,
+             "domain":"example:recipes","state":state,"scope":{},"condition":{"kind":"unconditional"},
+             "polarity":"positive","applicability":"unknown" if state=="masked" else status,
+             "impact":"potential" if status=="unknown" else "changed" if i%10==0 else "none_known",
+             "evidence":[],"target":target}
+        pairs.append((sem,content))
+    return {"kind":"pack","plan_id":"pack-"+str(pack),"title":"Synthetic Pack "+str(pack),"target":target,"mods":[],"inventory_complete":True,
+        "pack":{"id":target["pack"],"name":"Synthetic Pack "+str(pack),"aliases":[],"projects":[],"version":"1.0"},
+        "coverage":[],"diagnostics":[],"unknown_domains":["example:recipes"],"input_hash":sha256(b"benchmark"),"rows":pairs}
+
+def run(total,rows_per_pack):
+    if total<1 or rows_per_pack<1 or rows_per_pack>10000 or total>1000000:
+        raise ValueError("benchmark range")
+    seen={};roles=Counter();files=Counter();postings=Counter();keys=Counter()
+    start=time.perf_counter();count=0;pack=0;max_partition=0
+    while count<total:
+        n=min(rows_per_pack,total-count)
+        with TemporaryDirectory(prefix="mpkb-bench-") as tmp:
+            store=Store(tmp);writer=ContentWriter(store)
+            v=build_view(store,writer,make_view(pack,n),"benchmark")
+            max_partition=max(max_partition,sum(x["bytes"] for x in store.assets.values()))
+            for path,loc in store.assets.items():
+                old=seen.get(path)
+                if old is not None:
+                    if old!=loc["hash"]:raise RuntimeError("immutable collision")
+                    continue
+                seen[path]=loc["hash"];roles[loc["node"]]+=loc["bytes"];files[loc["node"]]+=1
+            for kind,c in v["index_counts"].items():postings[kind]+=c["postings"];keys[kind]+=c["keys"]
+        count+=n;pack+=1
+        if pack==1 or pack%10==0 or count==total:
+            print(json.dumps({"progress_rows":count,"packs":pack,"seconds":round(time.perf_counter()-start,3)}),flush=True)
+    return {"mode":"physical-stage partition benchmark","rows":count,"packs":pack,"rows_per_pack":rows_per_pack,
+        "unique_paths":len(seen),"bytes_by_role":dict(roles),"files_by_role":dict(files),"total_bytes":sum(roles.values()),
+        "posting_counts":dict(postings),"index_key_counts":dict(keys),"peak_partition_bytes":max_partition,
+        "peak_rss_kib_linux":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,"wall_seconds":round(time.perf_counter()-start,3),
+        "limitations":["synthetic effective rows, not full M1 validation/analysis","view partitions, no release/asset root manifests or retained second release","no real LLM or hosting benchmark","not empirical knowledge distribution"]}
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser();p.add_argument("--rows",type=int,default=100000);p.add_argument("--rows-per-pack",type=int,default=10000);p.add_argument("--output");a=p.parse_args()
+    result=run(a.rows,a.rows_per_pack)
+    print(json.dumps(result,sort_keys=True),flush=True)
+    if a.output:Path(a.output).write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")

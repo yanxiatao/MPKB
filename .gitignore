@@ -9,3 +9,9 @@ __pycache__/
 node_modules/
 .venv/
 .pytest_cache/
+
+/stage/
+/public-knowledge/
+/archive/
+/demo-knowledge/
+/benchmark.json

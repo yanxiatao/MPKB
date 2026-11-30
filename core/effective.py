@@ -1,0 +1,86 @@
+"""Compile fixed source into target-scoped effective records, before storage."""
+from protocol.compose import compose, scope_match, resolve_slot, resolution_map
+from protocol.model import key
+from protocol.strict import digest,fail
+
+MOD_KEYS={"family","distribution","artifact"}
+POSITIVE={"confirmed","statically_resolved","inferred"}
+
+def environment(source,plan):
+    cat=source["catalog"]
+    distributions={d["id"]:d for d in cat["distributions"]}
+    if plan["kind"]=="pack":
+        p=next(p for p in cat["packs"] if p["id"]==plan["pack"])
+        env=p["environment"]
+        target={k:env[k] for k in ("minecraft","loader","pack","version","profile","config") if k in env}
+        mods=[{**m,"family":distributions[m["distribution"]]["family"]} for m in env["mods"]]
+        return target,mods,env["inventory_complete"],p["name"],p
+    if plan["kind"]=="mod":
+        d=distributions[plan["distribution"]]
+        target={"minecraft":plan["minecraft"],"loader":d["loader"]}
+        mods=[{"distribution":d["id"],"family":d["family"],"artifact":plan["artifact"]}]
+        return target,mods,True,d["id"],None
+    return {"minecraft":plan["minecraft"]},[],True,"Minecraft "+plan["minecraft"],None
+
+def compile_view(source,plan):
+    target,mods,complete,title,pack=environment(source,plan)
+    def context(record,required):
+        selectors=record["scope"]
+        if not MOD_KEYS.intersection(selectors):
+            return scope_match(selectors,target,required),target
+        matches=[]
+        unknown=False
+        for mod in mods:
+            ctx={**target,**{k:v for k,v in mod.items() if k in MOD_KEYS}}
+            m=scope_match(selectors,ctx,required)
+            if m=="match":matches.append(ctx)
+            elif m=="indeterminate":unknown=True
+        if len(matches)==1 and not unknown and complete:return "match",matches[0]
+        if not matches and not unknown and complete:return "no_match",target
+        return "indeterminate",target
+    def related_reference(r):
+        if r["type"]!="mpkb:external_resource":return True
+        return any(
+            (s["kind"]=="pack" and s["id"]==target.get("pack")) or
+            (s["kind"]=="minecraft" and s["id"]==target["minecraft"]) or
+            (s["kind"]=="mod_distribution" and any(s["id"]==m["distribution"] for m in mods)) or
+            (s["kind"]=="mod_family" and any(s["id"]==m["family"] for m in mods)) or
+            s["kind"] in ("theme","knowledge")
+            for s in r["payload"]["subjects"]
+        )
+    base=[r for r in source["knowledge"] if related_reference(r) and (plan["kind"]=="pack" or "pack" not in r["scope"])]
+    impacted=set(plan["impacted_domains"])
+    if plan["kind"]=="pack" and "input_hash" not in plan:
+        impacted.update(r["domain"] for r in base if r["claim_kind"]=="effective_behavior")
+    if plan["kind"]=="pack" and not complete:
+        impacted.update(r["domain"] for r in base if r["claim_kind"]=="effective_behavior")
+    result=compose(base,source["overrides"] if pack else [],target,domain=plan.get("condition_domain"),
+        mappings=plan["mappings"],impacted_domains=impacted,context_for=context,expected_input_hash=plan.get("input_hash"))
+    records={r["id"]:r for r in base}
+    overrides={o["id"]:o for o in source["overrides"]}
+    table=resolution_map(plan["mappings"])
+    rows=[]
+    for row in result["rows"]:
+        if row["state"]=="masked":
+            candidates=[records[rid] for rid in row["candidate_ids"]]
+        else:candidates=[row["record"]]
+        for record in candidates:
+            resolved=resolve_slot(record["payload"],table)
+            status=row["applicability"]
+            if resolved is None and record["claim_kind"]!="reference":status="unknown"
+            # Preserve the source payload for sharing; effective payload changes
+            # only when symbolic references resolve to a provider.
+            semantic={k:row[k] for k in ("slot","claim_kind","cell","state","domain")}
+            semantic.update({"id":record["id"],"scope":record["scope"],"condition":record["condition"],
+                "polarity":record["polarity"],"applicability":status,"evidence":record["evidence"],
+                "target":context(record,())[1],"impact":"potential" if row["domain"] in result["unknown_domains"] or resolved is None else "changed" if "override" in row else "none_known"})
+            if "override" in row:
+                ov=overrides[row["override"]]
+                semantic["override"]={"id":ov["id"],"op":ov["op"],"reason":ov["reason"],"evidence":ov["evidence"]}
+                if "claim_ref" in row:semantic["override"]["claim_ref"]=row["claim_ref"]
+            content={k:record[k] for k in ("type","type_version","payload")}
+            if resolved is not None and key(resolved)!=key(content["payload"]):semantic["resolved_payload"]=resolved
+            rows.append((semantic,content))
+    return {"kind":plan["kind"],"plan_id":plan["id"],"title":title,"target":target,"mods":mods,"inventory_complete":complete,
+        "pack":None if pack is None else {"id":pack["id"],"name":pack["name"],"aliases":pack.get("aliases",[]),"projects":pack.get("projects",[]),"version":pack["current_version"]},
+        "coverage":source["coverage"],"input_hash":plan.get("input_hash"),"diagnostics":result["diagnostics"],"unknown_domains":result["unknown_domains"],"rows":rows}

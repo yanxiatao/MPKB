@@ -88,7 +88,7 @@ def condition_covers(observed, cell, domain):
     covered=cells(observed,domain)
     return covered is not None and cell in covered
 
-def evidence_state(record,target,cell=None,domain=None,*,impact="none_known",required=(),extensions=None):
+def evidence_state(record,target,cell=None,domain=None,*,impact="none_known",required=(),extensions=None,expected_input_hash=None):
     r=normalize_record(record,extensions)
     match=scope_match(r["scope"],target,required)
     if match=="no_match":
@@ -104,7 +104,7 @@ def evidence_state(record,target,cell=None,domain=None,*,impact="none_known",req
     # dimension is not equivalent to any. Runtime confirmation also pins all
     # supplied relevant target dimensions.
     for ev in r["evidence"]:
-        if ev["claim_ref"]!=fingerprint or ev["relation"]=="background" or ev["method"]=="llm_summary":
+        if ev["claim_ref"]!=fingerprint or ev["relation"]=="background" or ev["method"]=="llm_summary" or expected_input_hash is not None and ev["input_hash"]!=expected_input_hash:
             continue
         needed=set(required)|set(r["scope"])
         if ev["method"] in ("runtime_observation","manual_observation","static_model"):
@@ -189,7 +189,7 @@ def override_fingerprint(override,extensions=None):
         v["claim"]=claim_fingerprint(ov["record"],extensions)
     return digest("override-claim",v)
 
-def compose(base,overrides,target,*,domain=None,mappings=(),required=("minecraft",),impacted_domains=(),extensions=None):
+def compose(base,overrides,target,*,domain=None,mappings=(),required=("minecraft",),impacted_domains=(),extensions=None,context_for=None,expected_input_hash=None):
     """Deterministic one-axis composition. Returns rows and explicit diagnostics.
 
     Invalid/overlapping operations are not applied, including all cells of a
@@ -198,6 +198,11 @@ def compose(base,overrides,target,*,domain=None,mappings=(),required=("minecraft
     if domain is not None:
         validate("condition_domain",domain)
     table=resolution_map(mappings)
+    def context(record):
+        req=required if record["claim_kind"]!="reference" else ()
+        if context_for is not None:
+            return context_for(record,req)
+        return scope_match(record["scope"],target,req),target
     buckets={}
     diagnostics=[]
     uncertain=set()
@@ -207,7 +212,7 @@ def compose(base,overrides,target,*,domain=None,mappings=(),required=("minecraft
         if r["id"] in all_ids:
             fail("duplicate base record ID")
         all_ids.add(r["id"])
-        match=scope_match(r["scope"],target,required if r["claim_kind"]!="reference" else ())
+        match,_=context(r)
         if match=="no_match":
             continue
         slot=resolve_slot(r["slot"],table)
@@ -247,7 +252,7 @@ def compose(base,overrides,target,*,domain=None,mappings=(),required=("minecraft
                 bad.add(ov["id"])
             if "record" in ov:
                 r=ov["record"]
-                if resolve_slot(r["slot"],table)!=slot or not condition_covers(r["condition"],cell,domain) or scope_match(r["scope"],target,required)!="match":
+                if resolve_slot(r["slot"],table)!=slot or not condition_covers(r["condition"],cell,domain) or context(r)[0]!="match":
                     bad.add(ov["id"])
         plans.append((ov,slot,cs,keys))
     owners={}
@@ -275,7 +280,7 @@ def compose(base,overrides,target,*,domain=None,mappings=(),required=("minecraft
                 rows.append({"slot":slot,"claim_kind":ov["claim_kind"],"cell":cell,"state":"masked","applicability":"unknown","override":ov["id"],"domain":ov["domain"],"candidate_ids":sorted(r["id"] for r in buckets[k]["base"]),"claim_ref":override_fingerprint(ov,extensions)})
             else:
                 r=ov["record"]
-                status=evidence_state(r,target,cell,domain,impact="potential" if r["domain"] in uncertain or r["domain"] in impacted_domains else "none_known",required=required,extensions=extensions)
+                status=evidence_state(r,context(r)[1],cell,domain,impact="potential" if r["domain"] in uncertain or r["domain"] in impacted_domains else "none_known",required=required,extensions=extensions,expected_input_hash=expected_input_hash)
                 rows.append({"slot":slot,"claim_kind":ov["claim_kind"],"cell":cell,"state":"conflict" if status["conflict"] else "selected","applicability":status["applicability"],"record":r,"domain":r["domain"],"override":ov["id"]})
     for k,bucket in sorted(buckets.items()):
         if k in touched:
@@ -284,7 +289,7 @@ def compose(base,overrides,target,*,domain=None,mappings=(),required=("minecraft
         distinct={(content_hash(r,extensions),r["polarity"]) for r in candidates}
         conflict=len(distinct)>1 or any(oid in bad for oid in owners.get(k,[]))
         for r in candidates:
-            status=evidence_state(r,target,bucket["cell"],domain,impact="potential" if r["domain"] in uncertain or r["domain"] in impacted_domains else "none_known",required=required if r["claim_kind"]!="reference" else (),extensions=extensions)
+            status=evidence_state(r,context(r)[1],bucket["cell"],domain,impact="potential" if r["domain"] in uncertain or r["domain"] in impacted_domains else "none_known",required=required if r["claim_kind"]!="reference" else (),extensions=extensions,expected_input_hash=expected_input_hash)
             rows.append({"slot":bucket["slot"],"claim_kind":r["claim_kind"],"cell":bucket["cell"],"state":"conflict" if conflict or status["conflict"] else "reference" if r["claim_kind"]=="reference" else "selected","applicability":"unknown" if conflict else status["applicability"],"record":r,"domain":r["domain"]})
     # Late diagnostics may affect earlier rows; no confirmed conclusion survives
     # an unresolved domain in this conservative M1 evaluator.

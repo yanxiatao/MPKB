@@ -1,0 +1,139 @@
+import unittest
+import tempfile
+from pathlib import Path
+import subprocess
+from copy import deepcopy
+import threading
+from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+from functools import partial
+from protocol.strict import canonical,loads,sha256,ProtocolError
+from core.source import load_source,propose
+from core.build import build,join_partitions
+from core.publish import publish,rollback,verify,pointer,refresh_catalog
+from core.interop import refresh
+from core.effective import compile_view
+from fixtures.synthetic import make,write,PACK
+
+def git(path,*args):
+    return subprocess.check_output(["git","-C",str(path),*args],stderr=subprocess.STDOUT).decode().strip()
+def commit(path,amount="4",version="2.0"):
+    write(path,"synthetic-a",amount,version)
+    git(path,"add","knowledge")
+    git(path,"commit","-qm","synthetic source "+amount+" "+version)
+    return git(path,"rev-parse","HEAD")
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self,*args):pass
+
+class M2Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp=tempfile.TemporaryDirectory()
+        cls.base=Path(cls.tmp.name)
+        cls.repo=cls.base/"repo";cls.repo.mkdir()
+        git(cls.repo,"init","-q");git(cls.repo,"config","user.email","test@example.org");git(cls.repo,"config","user.name","test")
+        cls.a=commit(cls.repo)
+        cls.b=commit(cls.repo,"6")
+        cls.stage_a=cls.base/"stage-a";cls.stage_b=cls.base/"stage-b"
+        build(cls.repo,cls.a,cls.stage_a)
+        build(cls.repo,cls.b,cls.stage_b)
+    @classmethod
+    def tearDownClass(cls):cls.tmp.cleanup()
+
+    def test_fixed_git_and_prestate(self):
+        a,plans,prov=load_source(self.repo,self.a)
+        b,_,_=load_source(self.repo,self.b)
+        self.assertEqual(prov["knowledge_commit"],self.a)
+        self.assertNotEqual(a["overrides"],b["overrides"])
+        with self.assertRaises(ProtocolError):load_source(self.repo,"HEAD")
+        candidate=self.base/"proposal.json"
+        result=propose(self.repo,self.b,self.repo/"knowledge/batch.json",candidate)
+        self.assertFalse(result["accepted"])
+        self.assertEqual(sha256(candidate.read_bytes()),result["sha256"])
+        with self.assertRaises(ProtocolError):propose(self.repo,self.a,self.repo/"knowledge/batch.json",self.base/"bad-proposal.json")
+
+    def test_effective_and_unknown(self):
+        s,p,_=load_source(self.repo,self.a)
+        v=compile_view(s,next(x for x in p if x["kind"]=="pack"))
+        self.assertEqual(v["diagnostics"],[])
+        selected=[(r,c) for r,c in v["rows"] if c["type"]=="minecraft:recipe" and r["state"]=="selected"]
+        self.assertEqual(len(selected),2)
+        self.assertIn("4",[c["payload"]["inputs"][0]["amount"] for r,c in selected])
+        self.assertTrue(all(r["applicability"]=="statically_resolved" for r,c in selected))
+        self.assertEqual(sum(r["state"]=="masked" for r,c in v["rows"]),1)
+        self.assertFalse(compile_view(s,next(x for x in p if x["id"]=="vanilla-1-16"))["rows"])
+        plan=deepcopy(next(x for x in p if x["kind"]=="pack"));plan["input_hash"]=sha256(b"changed")
+        stale=compile_view(s,plan)
+        self.assertFalse(any(r["applicability"]=="statically_resolved" for r,c in stale["rows"]))
+    def test_determinism_partitions(self):
+        stage=self.base/"determinism";build(self.repo,self.a,stage)
+        self.assertEqual(pointer(stage),pointer(self.stage_a))
+        a=self.base/"part1";b=self.base/"part2";out=self.base/"joined"
+        build(self.repo,self.a,a,selected=["pack-a","mod-1-12"])
+        build(self.repo,self.a,b,selected=["vanilla-1-12","vanilla-1-16"])
+        join_partitions([a,b],out)
+        r,_=verify(out);full,_=verify(stage)
+        self.assertEqual([(v["plan_id"],v["view_id"]) for v in r["views"]],[(v["plan_id"],v["view_id"]) for v in full["views"]])
+        with self.assertRaises(ProtocolError):join_partitions([a],self.base/"incomplete")
+    def test_publication_rollback_and_race(self):
+        root=self.base/"public";archive=self.base/"archive"
+        a=publish(self.stage_a,root,archive)
+        with self.assertRaises(ProtocolError):publish(self.stage_b,root,archive,expected=a["release_id"],max_files=1)
+        self.assertEqual(pointer(root),a)
+        with self.assertRaises(ProtocolError):publish(self.stage_b,root,archive,expected=a["release_id"],fail_before_switch=True)
+        self.assertEqual(pointer(root),a)
+        b=publish(self.stage_b,root,archive,expected=a["release_id"])
+        self.assertNotEqual(a,b)
+        verify(root,a)
+        with self.assertRaises(ProtocolError):refresh_catalog(root,a["release_id"],[])
+        release,assets=verify(root,a)
+        _,current_assets=verify(root,b)
+        # Simulate old paths being cold, after online support has ended.
+        for path in set(assets)-set(current_assets):
+            (root/path).unlink()
+        with self.assertRaises(ProtocolError):verify(root,a)
+        self.assertEqual(rollback(root,archive,a["release_id"],expected=b["release_id"]),a)
+        verify(root,a)
+    def test_catalog_refresh_and_offline(self):
+        root=self.base/"peer-local";archive=self.base/"peer-local-archive"
+        a=publish(self.stage_a,root,archive)
+        stage=self.base/"peer-stage";remote=self.base/"peer-remote"
+        build(self.repo,self.b,stage,instance="synthetic-b")
+        publish(stage,remote,self.base/"peer-archive")
+        server=ThreadingHTTPServer(("127.0.0.1",0),partial(Quiet,directory=remote))
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        endpoint="http://127.0.0.1:"+str(server.server_port)+"/mpkb.json"
+        peers=[{"instance_id":"synthetic-b","endpoint":endpoint}]
+        try:
+            c=refresh(root,peers,allow_loopback=True)
+            self.assertEqual(len(c["packs"]),2)
+            self.assertEqual(pointer(root),a)
+            with self.assertRaises(ProtocolError):refresh(root,[{"instance_id":"synthetic-a","endpoint":endpoint}],allow_loopback=True)
+        finally:server.shutdown();server.server_close();thread.join()
+        c=refresh(root,peers,allow_loopback=True)
+        self.assertTrue(c["incomplete"]);self.assertEqual(len(c["packs"]),1)
+        verify(root)
+    def test_html_links_and_escaping(self):
+        r,assets=verify(self.stage_a)
+        v=next(v for v in r["views"] if v["kind"]=="pack")
+        import re
+        from urllib.parse import urlsplit
+        from html import unescape
+        from pathlib import PurePosixPath
+        import posixpath
+        pages=[p for p in assets if p.endswith(".html") and p.startswith("docs/pack-a/")]
+        text="".join((self.stage_a/p).read_text() for p in pages)
+        self.assertIn("consumes 4",text)
+        self.assertIn("屏蔽候选",text)
+        self.assertIn("钢锭",text)
+        self.assertNotIn("<script",text)
+        for path in pages:
+            for href in re.findall(r'href="([^"]+)"',(self.stage_a/path).read_text()):
+                href=unescape(href);u=urlsplit(href)
+                if u.scheme:continue
+                dest=posixpath.normpath(posixpath.join(posixpath.dirname(path),u.path))
+                if dest.startswith("views-current/"):continue
+                self.assertIn(dest,assets)
+                if u.fragment:self.assertIn('id="'+u.fragment+'"',(self.stage_a/dest).read_text())
+
+if __name__=="__main__":unittest.main()
