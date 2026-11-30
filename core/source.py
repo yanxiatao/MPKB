@@ -166,7 +166,7 @@ def open_source(repo,commit,path="knowledge/manifest.json"):
 def load_source(repo,commit,path="knowledge/manifest.json"):
     """Explicit in-memory convenience for small tests/tools, not production build."""
     with open_source(repo,commit,path) as (source,views,provenance):
-        return ValidatedSource(**{k:list(v) if isinstance(v,DiskRows) else v for k,v in source.items()}),views,provenance
+        return {k:list(v) if isinstance(v,DiskRows) else v for k,v in source.items()},views,provenance
 
 def validate_plan(plan,catalog):
     if not isinstance(plan,dict):fail("view plan object")

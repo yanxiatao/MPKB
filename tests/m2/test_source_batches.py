@@ -63,13 +63,15 @@ class BatchedSourceTests(unittest.TestCase):
         release,_=verify(self.root/"stage")
         self.assertEqual(len(release["views"]),len(p))
         source,plans,_=load_source(self.repo,commit)
-        # Raw public composition must continue checking all records.
-        for plan in plans:
-            expected=compile_view(dict(source),plan)
-            actual=compile_view(source,plan)
-            self.assertEqual(expected,actual)
-            stream=compile_view(source,plan,stream=True)
-            self.assertEqual(sorted(stream["rows"],key=canonical),sorted(expected["rows"],key=canonical))
+        # Materialized convenience data is mutable and is not a trust marker.
+        with open_source(self.repo,commit) as (validated,_,__):
+            for plan in plans:
+                expected=compile_view(source,plan)
+                actual=compile_view(validated,plan)
+                self.assertEqual(expected,actual)
+                stream=compile_view(validated,plan,stream=True)
+                self.assertEqual(sorted(stream["rows"],key=lambda x:canonical(list(x))),
+                                 sorted(expected["rows"],key=lambda x:canonical(list(x))))
     def test_source_benchmark_smoke(self):
         from tools.benchmark_source import run
         r=run(21,10)

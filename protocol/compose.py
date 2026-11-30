@@ -75,7 +75,7 @@ def resolve_slot(slot, table):
         if not isinstance(x,dict):
             return x
         if x.get("kind") in ("resource","collection"):
-            candidates=table.get(key(x))
+            candidates=table.get(key(x)) if table else None
             if candidates is not None:
                 if len(candidates)!=1:
                     raise ProtocolError("ambiguous provider")
