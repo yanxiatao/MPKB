@@ -1,13 +1,21 @@
 """Plain HTML effective summaries and bounded semantic navigation."""
 from html import escape
-import posixpath
+import base64
 import json
 from collections import defaultdict
 from protocol.strict import canonical,digest,fail
 
 def esc(s):return escape(str(s),quote=True)
+def anchor_id(kind,h):
+    # All 256 hash bits preserved; 43 URL-safe characters instead of 64 hex.
+    return kind+"-"+base64.urlsafe_b64encode(bytes.fromhex(h)).decode("ascii").rstrip("=")
+
 def link(from_path,to_path,caption,anchor=None):
-    path=posixpath.relpath(to_path,posixpath.dirname(from_path) or ".")
+    # All compiler paths are normalized relative POSIX paths; no cwd/stat work.
+    a=from_path.split("/")[:-1];b=to_path.split("/")
+    common=0
+    while common<len(a) and common<len(b)-1 and a[common]==b[common]:common+=1
+    path="../"*(len(a)-common)+"/".join(b[common:])
     if anchor:path+="#"+anchor
     return '<a href="'+esc(path)+'">'+esc(caption)+'</a>'
 def page(title,body):
@@ -61,7 +69,7 @@ def documents(store,view,items,revision,instance):
         path=root+"/summary/"+str(page_no).zfill(5)+".html";page_no+=1
         parts=["<h1>有效知识摘要</h1><p>"+esc(context)+"</p><p>固定知识修订，可能已被替代。"+link(path,current,"核对当前知识")+" · "+link(path,index,"返回固定导航")+"</p>"]
         for row,article in batch:
-            anchor="r-"+row["row_hash"][7:]
+            anchor=anchor_id("r",row["row_hash"][7:])
             parts.append(article)
             s=row["semantic"]
             results[row["row_hash"]]={"path":path,"anchor":anchor,"label":row["summary"]["title"]+" · "+s["state"]+" / "+s["applicability"]+(" · "+str(s["cell"]) if s["cell"] is not None else "")}
@@ -71,20 +79,21 @@ def documents(store,view,items,revision,instance):
     for row in items:
         title=row["summary"]["title"]
         s,c=row["semantic"],row["content"]
-        _,detail=text_summary(s,c)
-        anchor="r-"+row["row_hash"][7:]
+        detail=row["summary"]["text"]
+        if detail=="详细内容较长；请读取固定详情。":_,detail=text_summary(s,c)
+        anchor=anchor_id("r",row["row_hash"][7:])
         status=s["claim_kind"]+" · "+s["state"]+" · "+s["applicability"]+" · "+s["impact"]
         prefix="屏蔽候选（不推荐为当前获取方式）：" if s["state"]=="masked" else "候选/参考（非确认事实）：" if s["state"]!="selected" or s["applicability"] not in {"confirmed","statically_resolved","inferred"} else ""
         evidence="; ".join(e["method"]+" "+e["source"]+" ["+e["relation"]+"]" for e in s["evidence"])
         if "override" in s:
             evidence+="; override: "+s["override"]["reason"]+"; "+"; ".join(e["method"]+" "+e["source"] for e in s["override"]["evidence"])
-        article='<article id="'+anchor+'"><h2>'+esc(title)+'</h2><p><small>'+esc(context)+'</small></p><p>'+esc(prefix+detail)+'</p><p>状态：'+esc(status)+'；条件：'+esc(s["cell"])+'</p><p>来源：'+esc(s["id"])+'；证据：'+esc(evidence or "未建立")+'</p>'
+        article='<article id="'+anchor+'"><h2>'+esc(title)+'</h2><p>'+esc(prefix+detail)+'</p><p>状态：'+esc(status)+'；条件：'+esc(s["cell"])+'</p><p>来源：'+esc(s["id"])+'；证据：'+esc(evidence or "未建立")+'</p>'
         if c["type"]=="mpkb:external_resource":
             article+='<p><a rel="noopener noreferrer" href="'+esc(c["payload"]["url"])+'">外部参考链接（未自动验证正文）</a></p>'
         article+="</article>"
         n=len(article.encode())
         if n>30*1024:fail("single HTML article exceeds M2 limit; split source document")
-        if batch and (size+n>28*1024 or len(batch)>=50):flush()
+        if batch and (size+n>28*1024 or len(batch)>=64):flush()
         batch.append((row,article));size+=n
     flush()
     return {"root":root,"index":index,"current":current,"context":context,"targets":results,"summary_pages":pages}

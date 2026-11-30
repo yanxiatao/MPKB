@@ -11,23 +11,37 @@ from .storage import BLOCK_HARD, INDEX_HARD
 from .source import commit_id,git,safe_path
 from protocol.strict import loads
 import re
+from time import perf_counter
 
 RULES="mpkb-object/1"
 
-def build_view(store,writer,view,instance):
+def build_view(store,writer,view,instance,*,timings=None):
     meta={k:v for k,v in view.items() if k!="rows"}
+    begin=perf_counter()
+    def mark(name):
+        nonlocal begin
+        now=perf_counter()
+        if timings is not None:timings[name]=timings.get(name,0.0)+now-begin
+        begin=now
     with workspace() as w:
         w.load(view["rows"])
+        mark("spool")
         n=w.count()
         view_id=logical_view(meta,w.hashes(),RULES)
-        revision=digest("doc-revision",{"view_id":view_id,"instance":instance,"rules":RULES})[7:]
+        revision=digest("doc-revision",{"view_id":view_id,"instance":instance,"rules":RULES,"renderer":"compact-html/1"})[7:]
+        mark("logical_hash")
         locators=writer.add_sorted(w.contents())
-        targets=write_rows(store,w.items(),locators)
+        mark("content")
+        targets=write_rows(store,w.row_items(),locators)
+        mark("rows")
         doc=documents(store,view,w.items("title,rh"),revision,instance)
-        summary_map,refs=write_summary_map(store,w.items(),targets,doc["targets"])
+        mark("primary_html")
+        summary_map,refs=write_summary_map(store,w.summary_items(),targets,doc["targets"])
         del targets
+        mark("shared_summary")
         roots,counts=build_indexes(store,w,refs,doc,view)
-        manifest={"format":"mpkb-view/2","view_id":view_id,"instance_id":instance,"metadata":meta,
+        mark("index_and_object_html")
+        manifest={"format":"mpkb-view/3","view_id":view_id,"instance_id":instance,"metadata":meta,
             "doc_revision":revision,"document":doc["index"],"current_document":doc["current"],
             "indexes":roots,"summary_map":summary_map,"row_count":n,"index_counts":counts,
             "normalization":"ascii-trim-lower/1"}

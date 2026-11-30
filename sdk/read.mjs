@@ -18,6 +18,54 @@ function at(table,id){
   if(!Array.isArray(table)||!Number.isSafeInteger(id)||id<0||id>=table.length)fail("invalid packed table reference");
   return table[id]
 }
+/** Local index dictionary decoder. Each expanded record has a hard bound. */
+function localDecoder(page){
+  const shapes=page.shapes,strings=page.strings;
+  if(!Array.isArray(shapes)||!Array.isArray(strings)||shapes.length>65536||strings.length>65536||
+     strings.some(s=>typeof s!=="string"||[...s].length>256)||new Set(strings).size!==strings.length)fail("invalid local dictionaries");
+  const seen=new Set();
+  for(const keys of shapes){
+    if(!Array.isArray(keys)||keys.length>256||keys.some(k=>typeof k!=="string"||[...k].length>256)||new Set(keys).size!==keys.length)fail("invalid shape");
+    const raw=JSON.stringify(keys);
+    if(seen.has(raw))fail("duplicate shape");seen.add(raw)
+  }
+  return function decode(value){
+    let remaining=1024*1024;
+    function spend(n){remaining-=n;if(remaining<0)fail("expanded index record budget")}
+    function read(v,depth){
+      if(depth>32)fail("packed index depth");spend(8);
+      if(v!==null&&typeof v==="object"&&!Array.isArray(v)){
+        if(Object.keys(v).sort().join(",")!=="bytes,hash,node,path")fail("unexpected unencoded object");
+        spend(enc.encode(JSON.stringify(v)).length);return v
+      }
+      if(typeof v==="string"){spend(enc.encode(v).length);return v}
+      if(!Array.isArray(v))return v;
+      const tag=v[0];
+      if(Number.isSafeInteger(tag)&&tag<0){
+        if(tag===-1){
+          if(v.length!==2)fail("string reference arity");
+          const s=at(strings,v[1]);spend(enc.encode(s).length);return s
+        }
+        if(tag===-2){
+          if(v.length<2||!Number.isSafeInteger(v[1])||v[1]>=0)fail("array escape");
+          return v.slice(1).map(x=>read(x,depth+1))
+        }
+        const keys=at(shapes,-3-tag);
+        if(keys.length!==v.length-1)fail("shape arity");
+        const out=Object.create(null);
+        keys.forEach((k,i)=>{spend(enc.encode(k).length);out[k]=read(v[i+1],depth+1)});
+        return out
+      }
+      return v.map(x=>read(x,depth+1))
+    }
+    return read(value,0)
+  }
+}
+function rowAnchor(h){
+  if(!/^[0-9a-f]{64}$/.test(h))fail("invalid document hash");
+  const bytes=h.match(/../g).map(x=>String.fromCharCode(parseInt(x,16))).join("");
+  return "r-"+btoa(bytes).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")
+}
 function unpack(page,encoded){
   if(!Array.isArray(encoded)||encoded.length!==2)fail("invalid packed hit");
   const r=at(page.rows,encoded[0]);
@@ -32,7 +80,7 @@ function unpack(page,encoded){
   const matches=at(page.matches,encoded[1]);
   if(!Array.isArray(matches))fail("invalid packed relation matches");
   return {row_hash,summary,target:{block:at(page.blocks,block),row,row_hash,content_hash},
-    document:{path:documentPath,anchor:"r-"+rh},matches}
+    document:{path:documentPath,anchor:rowAnchor(rh)},matches}
 }
 function unpackRow(page,index){
   format(page,"mpkb-rows/2");
@@ -147,7 +195,7 @@ export class Client{
     const v=candidates[0];
     if(pack&&v.pack?.id!==pack)fail("target mismatch","invalid_request");
     if(version!==undefined&&v.target.version!==version)fail("explicit pack version retired or unsupported","retired");
-    const m=format(await this.asset(v.manifest,b,{nodes}),"mpkb-view/2");
+    const m=format(await this.asset(v.manifest,b,{nodes}),"mpkb-view/3");
     if(m.view_id!==v.view_id||m.instance_id!==d.instance_id||!eq(m.metadata.target,v.target)||m.normalization!=="ascii-trim-lower/1")fail("view mismatch");
     return new Session(this,{nodes,release_id:current.release_id,instance_id:d.instance_id,view_id:v.view_id,manifest_hash:v.manifest.hash,manifest:m,open_metrics:stats(b)})
   }
@@ -163,10 +211,14 @@ class Session{
     for(let depth=0;depth<=128;depth++){
       const page=await this.client.asset(loc,b,this);
       if(page.kind!==kind)fail("index kind mismatch");
-      if(page.format==="mpkb-object-leaf/1"){
+      if(page.format==="mpkb-object-leaf/2"){
         if(!Array.isArray(page.entries))fail("invalid index entries");
-        const entry=page.entries.find(e=>Array.isArray(e)&&e.length===2&&eq(e[0],k));
-        return entry?entry[1]:null
+        const decode=localDecoder(page),wanted=canonicalize(k);
+        for(const e of page.entries){
+          if(!Array.isArray(e)||e.length!==2)fail("invalid index entry");
+          if(canonicalize(decode(e[0]))===wanted)return decode(e[1])
+        }
+        return null
       }
       format(page,"mpkb-object-directory/1");
       if(page.depth!==depth||!page.children||Object.keys(page.children).some(x=>!/^[0-3]$/.test(x)))fail("index directory");
@@ -214,9 +266,10 @@ class Session{
     const visit=async(loc,start,max,depth)=>{
       if(depth>12)fail("relation depth");
       const p=await this.client.asset(loc,b,this);
-      if(p.format==="mpkb-adjacency/1"){
+      if(p.format==="mpkb-adjacency/2"){
         if(!Array.isArray(p.entries)||p.entries.length!==max)fail("relation leaf count");
-        hits.push(...p.entries.slice(start,start+limit-hits.length));return
+        const decode=localDecoder(p);
+        hits.push(...p.entries.slice(start,start+limit-hits.length).map(decode));return
       }
       format(p,"mpkb-adjacency-directory/1");
       if(!Array.isArray(p.children)||!p.children.length||p.children.length>128||

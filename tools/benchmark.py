@@ -60,13 +60,13 @@ def run(total,rows_per_pack,probe=False):
     if total<1 or rows_per_pack<1 or rows_per_pack>100000 or total>100000:
         raise ValueError("benchmark range; 100k maximum before larger scale gate")
     roles=Counter();files=Counter();postings=Counter();keys=Counter()
-    start=time.perf_counter();count=0;pack=0;max_partition=0;query=None;probe_seconds=0.0
+    start=time.perf_counter();count=0;pack=0;max_partition=0;query=None;probe_seconds=0.0;timings={}
     with TemporaryDirectory(prefix="mpkb-bench-") as tmp:
         store=Store(tmp);writer=ContentWriter(store);first=None
         while count<total:
             n=min(rows_per_pack,total-count)
             before=set(store.assets)
-            v=build_view(store,writer,make_view(pack,n),"benchmark")
+            v=build_view(store,writer,make_view(pack,n),"benchmark",timings=timings)
             if first is None:first=v
             new=set(store.assets)-before
             max_partition=max(max_partition,sum(store.assets[p]["bytes"] for p in new))
@@ -96,7 +96,7 @@ def run(total,rows_per_pack,probe=False):
         "unique_paths":unique_paths,"bytes_by_role":dict(roles),"files_by_role":dict(files),"breakdown_bytes":dict(breakdown),"total_bytes":sum(roles.values()),
         "path_breakdown":dict(path_breakdown),"size_breakdown":dict(size_breakdown),
         "posting_counts":dict(postings),"index_key_counts":dict(keys),"max_new_bytes_per_view":max_partition,
-        "peak_rss_kib_linux":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,"wall_seconds":round(elapsed,3),
+        "peak_rss_kib_linux":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,"wall_seconds":round(elapsed,3),"stage_seconds":{k:round(v,3) for k,v in timings.items()},
         "query_first_partition":query,"query_probe_seconds":round(probe_seconds,3),
         "limitations":["synthetic effective rows, not full M1 validation/analysis","shared physical store, excludes release/asset root manifests and retained second release","no real LLM or hosting benchmark","not empirical knowledge distribution"]}
 

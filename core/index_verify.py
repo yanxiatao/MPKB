@@ -11,7 +11,8 @@ import json
 from protocol.strict import loads,digest,fail
 from .storage import wire,SUMMARY_FIELDS
 from .adjacency import workspace,route,logical_view,ROOTS
-from .documents import summary
+from .documents import summary,anchor_id
+from .packing import Decoder
 
 def check(ok,message):
     if not ok:fail("index verification: "+message)
@@ -21,7 +22,7 @@ def table_at(table,index):
     return table[index]
 
 def verify_view(root,manifest,closure,checked,rules):
-    check(manifest.get("format")=="mpkb-view/2","view format")
+    check(manifest.get("format")=="mpkb-view/3","view format")
     check(set(manifest.get("indexes",{}))==set(ROOTS),"query roots")
     def raw(loc):
         check(isinstance(loc,dict) and closure.get(loc.get("path"))==loc,"unclosed locator")
@@ -77,7 +78,7 @@ def verify_view(root,manifest,closure,checked,rules):
                         check(db.execute("SELECT block,pos FROM content_refs WHERE ch=?",(ch,)).fetchone()==(cloc,cr),"content reference conflict")
                     docpath=table_at(v["docs"],doc)
                     check(isinstance(docpath,str) and docpath in closure and closure[docpath]["node"]=="docs","document locator")
-                    db.execute("INSERT INTO doc_refs VALUES (?,?)",(docpath,"r-"+h))
+                    db.execute("INSERT INTO doc_refs VALUES (?,?)",(docpath,anchor_id("r",h)))
                     db.execute("INSERT INTO refs VALUES (?,?,?)",(int(bucket,16),pos,rh))
                     db.execute("INSERT INTO rows VALUES (?,?,?,?,?)",(rh,ch,wire(semantic),wire(q),q["title"]))
                     pos+=1;total+=1
@@ -111,9 +112,11 @@ def verify_view(root,manifest,closure,checked,rules):
             def visit(loc,n,depth):
                 check(depth<=12,"relation depth")
                 p=asset(loc)
-                if p.get("format")=="mpkb-adjacency/1":
+                if p.get("format")=="mpkb-adjacency/2":
                     check(isinstance(p.get("entries"),list) and len(p["entries"])==n,"relation leaf count")
-                    yield from p["entries"];return
+                    decoder=Decoder(p)
+                    for e in p["entries"]:yield decoder.decode(e)
+                    return
                 check(p.get("format")=="mpkb-adjacency-directory/1","relation format")
                 children=p.get("children")
                 check(isinstance(children,list) and 1<=len(children)<=128 and all(type(c.get("count")) is int and c["count"]>0 for c in children),"relation directory")
@@ -129,10 +132,11 @@ def verify_view(root,manifest,closure,checked,rules):
             check(depth<=128,"radix depth")
             p=asset(loc)
             check(p.get("kind")==kind,"radix kind")
-            if p.get("format")=="mpkb-object-leaf/1":
+            if p.get("format")=="mpkb-object-leaf/2":
                 check(isinstance(p.get("entries"),list),"index entries")
-                prev=None
-                for e in p["entries"]:
+                prev=None;decoder=Decoder(p)
+                for encoded in p["entries"]:
+                    e=decoder.decode(encoded)
                     check(isinstance(e,list) and len(e)==2,"index entry")
                     h,k=route(e[0]);order=(h,k)
                     check(int(h,16)>>(256-2*depth)==code and (prev is None or order>prev),"radix key/order")

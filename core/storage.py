@@ -135,7 +135,7 @@ def write_rows(store,items,contents):
     part=[];size=512
     for i in items:
         # A conservative estimate; actual packed size is checked above.
-        n=200+len(wire(i["semantic"]))
+        n=200+(i["semantic_bytes"] if "semantic_bytes" in i else len(wire(i["semantic"])))
         if part and size+n>BLOCK_TARGET*2:
             emit(part);part=[];size=512
         part.append(i);size+=n
@@ -159,7 +159,8 @@ class CompactPage:
         rh=h["row_hash"]
         if rh not in self._rows:
             t=h["target"];doc=h["document"]
-            if doc["anchor"]!="r-"+rh[7:]:fail("unexpected anchor")
+            from .documents import anchor_id
+            if doc["anchor"]!=anchor_id("r",rh[7:]):fail("unexpected anchor")
             self._rows[rh]=len(self.rows)
             self.rows.append([rh[7:],t["content_hash"][7:],
                 self.intern(t["block"],self.blocks,self._blocks),t["row"],

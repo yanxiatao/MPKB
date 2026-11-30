@@ -156,7 +156,7 @@ class M2Tests(unittest.TestCase):
         self.assertTrue(any(p.startswith("index/summary/") for p in store.assets))
         m=loads((store.root/first["manifest"]["path"]).read_bytes())
         self.assertEqual(set(m["indexes"]),{"object","name","identity"})
-        self.assertEqual(m["format"],"mpkb-view/2")
+        self.assertEqual(m["format"],"mpkb-view/3")
 
     def test_html_links_and_escaping(self):
         r,assets=verify(self.stage_a)

@@ -15,7 +15,8 @@ from itertools import groupby, islice
 from protocol.strict import canonical, digest, fail
 from .storage import (wire, CompactPage, INDEX_TARGET, INDEX_HARD,
                       norm_name, label_ref)
-from .documents import summary, esc, link, page, navigation
+from .documents import summary, esc, link, page, navigation, display_value, anchor_id
+from .packing import packed_entries
 
 ROOTS=("object","name","identity")
 POSITIVE={"confirmed","statically_resolved","inferred"}
@@ -93,6 +94,12 @@ class Work:
         return (r[0] for r in self.db.execute("SELECT rh FROM rows ORDER BY rh"))
     def contents(self):
         return ((h,json.loads(c)) for h,c in self.db.execute("SELECT ch,body FROM content ORDER BY ch"))
+    def row_items(self):
+        for rh,ch,s in self.db.execute("SELECT rh,ch,sem FROM rows ORDER BY rh"):
+            yield {"row_hash":rh,"content_hash":ch,"semantic":json.loads(s),"semantic_bytes":len(s)}
+    def summary_items(self):
+        for rh,ch,q in self.db.execute("SELECT rh,ch,summary FROM rows ORDER BY rh"):
+            yield {"row_hash":rh,"content_hash":ch,"summary":json.loads(q),"summary_bytes":len(q)}
     def items(self,order="rh"):
         if order not in ("rh","title,rh"):fail("invalid work ordering")
         for rh,ch,s,q,c in self.db.execute("SELECT rh,rows.ch,sem,summary,body FROM rows JOIN content ON rows.ch=content.ch ORDER BY "+order):
@@ -194,7 +201,7 @@ def write_summary_map(store,items,targets,documents):
             rh=i["row_hash"]
             h={"row_hash":rh,"summary":i["summary"],"target":targets[rh],
                "document":documents[rh],"matches":[]}
-            n=192+len(wire(i["summary"]))
+            n=192+i.get("summary_bytes",0) if "summary_bytes" in i else 192+len(wire(i["summary"]))
             if part and size+n>INDEX_TARGET:emit(part);part=[];size=512
             part.append(h);size+=n
         if part:emit(part)
@@ -209,7 +216,7 @@ def relation_pages(store,values):
         nonlocal part,size
         if not part:return
         pages.append({"count":len(part),"locator":store.block("index/adjacency",
-            {"format":"mpkb-adjacency/1","entries":part},"index",INDEX_HARD)})
+            packed_entries("mpkb-adjacency/2",part),"index",INDEX_HARD)})
         part=[];size=64
     for v in values:
         n=len(wire(v))+1
@@ -236,9 +243,11 @@ def radix(store,db,root,code=0,depth=0):
     where="root=? AND h>=? AND h<?"
     args=(root,lower,upper)
     count,n=db.execute("SELECT count(*),coalesce(sum(length(k)+length(v)+5),0) FROM entries WHERE "+where,args).fetchone()
-    if n<=128*1024-256 or count<=1 or depth==128:
+    if n<=192*1024 or count<=1 or depth==128:
         entries=[[json.loads(k),json.loads(v)] for k,v in db.execute("SELECT k,v FROM entries WHERE "+where+" ORDER BY h,k",args)]
-        return store.block("index/"+root,{"format":"mpkb-object-leaf/1","kind":root,"entries":entries},"index",INDEX_HARD)
+        value=packed_entries("mpkb-object-leaf/2",entries,kind=root)
+        if len(wire(value))<=128*1024 or count<=1 or depth==128:
+            return store.block("index/"+root,value,"index",INDEX_HARD)
     children={}
     for ch in range(4):
         child=code*4+ch;shift=bits-2
@@ -262,8 +271,14 @@ class ObjectDocs:
         self.w.db.executemany("INSERT INTO object_docs VALUES (?,?,?)",((k,path,a) for k,a,_ in self.batch))
         self.batch=[];self.size=0
     def add(self,k,h,ref,state,sections):
-        anchor="o-"+h
-        article='<article id="'+anchor+'"><h2>'+esc(object_label(ref))+'</h2><p><small>'+esc(state+" · "+self.doc["context"])+'</small></p><p><code>'+esc(json.dumps(ref,ensure_ascii=False,separators=(",",":")))+'</code></p>'+sections+"</article>"
+        anchor=anchor_id("o",h)
+        # The fixed page header identifies the complete target/revision once.
+        # Do not repeat the resource ID in its own descriptor.
+        if isinstance(ref,dict):
+            description=" · ".join(k+"="+display_value(v) for k,v in sorted(ref.items()) if k!="id")
+        elif isinstance(ref,list):description=" · ".join(display_value(v) for v in ref[:-1])
+        else:description=display_value(ref)
+        article='<article id="'+anchor+'"><h2>'+esc(object_label(ref))+'</h2><p><small>'+esc(state+" · "+description)+'</small></p>'+sections+"</article>"
         n=len(article.encode())
         if n>30*1024:fail("object article exceeds budget")
         if self.batch and (self.size+n>28*1024 or len(self.batch)>=100):self.flush()
@@ -291,7 +306,7 @@ def build_indexes(store,w,refs,doc,view):
                     def flush_docs():
                         nonlocal docs_part,docs_bytes,page_no
                         if not docs_part:return
-                        path=doc["root"]+"/relations/"+h+"-"+d+"-"+str(page_no).zfill(5)+".html"
+                        path=doc["root"]+"/relations/"+anchor_id("o",h)+"-"+d+"-"+str(page_no).zfill(5)+".html"
                         page_no+=1
                         body="<h1>"+esc(object_label(key)+" · "+d)+"</h1><p>"+esc(doc["context"])+"</p><p>"+link(path,doc["index"],"固定导航")+"</p><ul>"+"".join(docs_part)+"</ul>"
                         # Relative links generated from a same-depth object page.
@@ -320,7 +335,7 @@ def build_indexes(store,w,refs,doc,view):
                         flush_docs()
                         # Avoid unbounded object articles; one directory for a large group.
                         if len(doc_links)>64:
-                            path=doc["root"]+"/relations/"+h+"-"+d+"-index.html"
+                            path=doc["root"]+"/relations/"+anchor_id("o",h)+"-"+d+"-index.html"
                             body="<h1>"+esc(d)+"</h1><p>"+esc(doc["context"])+"</p><ul>"+"".join("<li>"+link(path,p,"第 "+str(j+1)+" 页")+"</li>" for j,p in enumerate(doc_links))+"</ul>"
                             raw=page(d,body)
                             if len(raw)>96*1024:fail("relation HTML directory budget")

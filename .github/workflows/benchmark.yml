@@ -1,8 +1,8 @@
-name: MPKB gated object-index performance
+name: MPKB gated compact-index performance
 on:
   workflow_dispatch:
   push:
-    branches: [m2-object]
+    branches: [m2-compact]
     paths:
       - 'core/**'
       - 'sdk/**'
@@ -35,11 +35,31 @@ jobs:
           python -m tests.m2.serve_fixture
       - name: 10k physical build and cold-query gate
         run: python -m tools.benchmark --rows 10000 --gate --output benchmark.json
+      - name: Same-runner prior object-index baseline
+        run: |
+          git fetch --depth=1 origin 36d05322144de808db21779510ae3dfe544ca206
+          git worktree add --detach "$RUNNER_TEMP/mpkb-baseline" 36d05322144de808db21779510ae3dfe544ca206
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/mpkb-baseline/node_modules"
+          cd "$RUNNER_TEMP/mpkb-baseline"
+          python -m tools.benchmark --rows 10000 --query --output "$GITHUB_WORKSPACE/baseline.json"
+          cd "$GITHUB_WORKSPACE"
+          python -m tools.benchmark --rows 10000 --query --output repeat.json
+      - name: Summarize same-runner comparison
+        run: |
+          python - <<'PY'
+          import json
+          for file in ("baseline.json","benchmark.json","repeat.json"):
+              r=json.load(open(file))
+              print(file, json.dumps({k:r[k] for k in ("total_bytes","wall_seconds","peak_rss_kib_linux","unique_paths","bytes_by_role")},sort_keys=True))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: physical-10000
-          path: benchmark.json
+          path: |
+            benchmark.json
+            baseline.json
+            repeat.json
   bench-100k:
     needs: bench-10k
     runs-on: ubuntu-24.04
