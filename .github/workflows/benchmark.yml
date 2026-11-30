@@ -1,8 +1,8 @@
-name: MPKB gated compact-index performance
+name: MPKB gated compact-summary performance
 on:
   workflow_dispatch:
   push:
-    branches: [m2-compact]
+    branches: [m2-compact-fast]
     paths:
       - 'core/**'
       - 'sdk/**'
@@ -76,11 +76,20 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: 100k shared-store build after 10k gate
         run: python -m tools.benchmark --rows 100000 --query --output benchmark.json
+      - name: Same-runner ten-pack baseline
+        run: |
+          git fetch --depth=1 origin 36d05322144de808db21779510ae3dfe544ca206
+          git worktree add --detach "$RUNNER_TEMP/mpkb-baseline" 36d05322144de808db21779510ae3dfe544ca206
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/mpkb-baseline/node_modules"
+          cd "$RUNNER_TEMP/mpkb-baseline"
+          python -m tools.benchmark --rows 100000 --query --output "$GITHUB_WORKSPACE/baseline.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: physical-100000
-          path: benchmark.json
+          path: |
+            benchmark.json
+            baseline.json
 
   bench-100k-single:
     needs: bench-100k

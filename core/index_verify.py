@@ -11,7 +11,7 @@ import json
 from protocol.strict import loads,digest,fail
 from .storage import wire,SUMMARY_FIELDS
 from .adjacency import workspace,route,logical_view,ROOTS
-from .documents import summary,anchor_id
+from .documents import summary,anchor_id,expand_hash,summary_document
 from .packing import Decoder
 
 def check(ok,message):
@@ -22,7 +22,7 @@ def table_at(table,index):
     return table[index]
 
 def verify_view(root,manifest,closure,checked,rules):
-    check(manifest.get("format")=="mpkb-view/3","view format")
+    check(manifest.get("format")=="mpkb-view/4","view format")
     check(set(manifest.get("indexes",{}))==set(ROOTS),"query roots")
     def raw(loc):
         check(isinstance(loc,dict) and closure.get(loc.get("path"))==loc,"unclosed locator")
@@ -51,11 +51,12 @@ def verify_view(root,manifest,closure,checked,rules):
             pos=0
             for p in pages:
                 check(type(p.get("count")) is int and p["count"]>0 and p["locator"]["bytes"]<=96*1024,"summary page budget")
-                v=asset(p["locator"],"mpkb-summary/1")
+                v=asset(p["locator"],"mpkb-summary/2")
                 check(isinstance(v.get("rows"),list) and len(v["rows"])==p["count"],"summary page count")
                 for r in v["rows"]:
                     check(isinstance(r,list) and len(r)==5+len(SUMMARY_FIELDS),"summary row")
                     h,c,block,row,doc,*fields=r
+                    h=expand_hash(h);c=expand_hash(c)
                     rh="sha256:"+h;ch="sha256:"+c
                     check(len(h)==64 and len(c)==64 and h[0]==bucket and rh>prev,"summary row identity/order")
                     prev=rh
@@ -76,7 +77,7 @@ def verify_view(root,manifest,closure,checked,rules):
                     cur=db.execute("INSERT OR IGNORE INTO content_refs VALUES (?,?,?)",(ch,cloc,cr))
                     if not cur.rowcount:
                         check(db.execute("SELECT block,pos FROM content_refs WHERE ch=?",(ch,)).fetchone()==(cloc,cr),"content reference conflict")
-                    docpath=table_at(v["docs"],doc)
+                    docpath=summary_document(manifest["document"],manifest["doc_revision"],doc)
                     check(isinstance(docpath,str) and docpath in closure and closure[docpath]["node"]=="docs","document locator")
                     db.execute("INSERT INTO doc_refs VALUES (?,?)",(docpath,anchor_id("r",h)))
                     db.execute("INSERT INTO refs VALUES (?,?,?)",(int(bucket,16),pos,rh))

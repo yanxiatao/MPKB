@@ -24,7 +24,7 @@ def build_view(store,writer,view,instance,*,timings=None):
         if timings is not None:timings[name]=timings.get(name,0.0)+now-begin
         begin=now
     with workspace() as w:
-        w.load(view["rows"])
+        w.load(view["rows"],writer.content_hash)
         mark("spool")
         n=w.count()
         view_id=logical_view(meta,w.hashes(),RULES)
@@ -41,7 +41,7 @@ def build_view(store,writer,view,instance,*,timings=None):
         mark("shared_summary")
         roots,counts=build_indexes(store,w,refs,doc,view)
         mark("index_and_object_html")
-        manifest={"format":"mpkb-view/3","view_id":view_id,"instance_id":instance,"metadata":meta,
+        manifest={"format":"mpkb-view/4","view_id":view_id,"instance_id":instance,"metadata":meta,
             "doc_revision":revision,"document":doc["index"],"current_document":doc["current"],
             "indexes":roots,"summary_map":summary_map,"row_count":n,"index_counts":counts,
             "normalization":"ascii-trim-lower/1"}
@@ -66,8 +66,8 @@ def build(repo,commit,output,*,instance=None,manifest="knowledge/manifest.json",
         for plan in plans:
             compiled=compile_view(source,plan)
             for sem,content in compiled["rows"]:
-                ch=digest("content",content)
-                planwork.db.execute("INSERT OR IGNORE INTO content VALUES (?,?)",(ch,wire(content)))
+                raw=wire(content);ch=writer.content_hash(content,raw)
+                planwork.db.execute("INSERT OR IGNORE INTO content VALUES (?,?)",(ch,raw))
             del compiled
         planwork.db.commit()
         writer.add_sorted(planwork.contents())

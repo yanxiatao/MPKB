@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from tempfile import TemporaryDirectory
 from pathlib import Path
 import sqlite3
+from collections import OrderedDict
 import json
 import hashlib
 from functools import lru_cache
@@ -73,15 +74,16 @@ class Work:
               PRIMARY KEY(root,h,k)) WITHOUT ROWID;
             CREATE TABLE object_docs(k BLOB PRIMARY KEY,path TEXT,anchor TEXT) WITHOUT ROWID;
         """)
-        self.pending=[]
+        self.pending=[];self.object_seen=OrderedDict()
     def close(self):
         self.db.close()
-    def load(self, rows):
+    def load(self, rows, content_hash=None):
         for s,c in rows:
-            ch=digest("content",c)
+            cb=wire(c)
+            ch=content_hash(c,cb) if content_hash else digest("content",c)
             rh=digest("effective-row",{"semantic":s,"content_hash":ch})
             q=summary(s,c)
-            cb=wire(c); sb=wire(s)
+            sb=wire(s)
             self.db.execute("INSERT OR IGNORE INTO content VALUES (?,?)",(ch,cb))
             cur=self.db.execute("INSERT OR IGNORE INTO rows VALUES (?,?,?,?,?)",(rh,ch,sb,wire(q),q["title"]))
             if cur.rowcount==0:
@@ -105,29 +107,38 @@ class Work:
         for rh,ch,s,q,c in self.db.execute("SELECT rh,rows.ch,sem,summary,body FROM rows JOIN content ON rows.ch=content.ch ORDER BY "+order):
             yield {"row_hash":rh,"content_hash":ch,"semantic":json.loads(s),"summary":json.loads(q),"content":json.loads(c)}
     def event(self,root,k,direction,target,match=None):
-        h,kb=route(k)
-        self.pending.append((root,h,kb,direction,target,wire(match)))
+        self.event_key(root,route(k),direction,target,match)
+    def event_key(self,root,routed,direction,target,match=None):
+        h,kb=routed
+        self.pending.append((root,h,kb,direction,target,b"null" if match is None else wire(match)))
         if len(self.pending)>=4096:self.flush()
     def flush(self):
         self.db.executemany("INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?)",self.pending)
         self.pending.clear()
-    def object(self,ref,state="referenced"):
-        self.event("object",ref,"",b"",state)
-        self.event("name",norm_name(object_label(ref)),"object",route(ref)[1])
+    def object(self,ref,state="referenced",routed=None):
+        routed=route(ref) if routed is None else routed
+        kb=routed[1];memo=(kb,state)
+        if len(kb)<=1024:
+            if memo in self.object_seen:
+                self.object_seen.move_to_end(memo);return
+            self.object_seen[memo]=None
+            if len(self.object_seen)>8192:self.object_seen.popitem(last=False)
+        self.event_key("object",routed,"",b"",state)
+        self.event("name",norm_name(object_label(ref)),"object",kb)
     def extract(self):
-        for i in self.items():
-            s,c=i["semantic"],i["content"]
+        for rh,s,title,c in self.db.execute("SELECT rh,sem,title,body FROM rows JOIN content ON rows.ch=content.ch ORDER BY rh"):
+            s=json.loads(s);c=json.loads(c);rh=rh.encode("ascii")
             p=s.get("resolved_payload",c["payload"]);t=c["type"]
-            rh=i["row_hash"].encode("ascii")
             self.event("identity",["id",s["id"]],"",rh)
             self.event("identity",["slot",s["slot"]],"",rh)
             if t not in ("mpkb:entity","minecraft:recipe","minecraft:membership"):
-                self.event("name",norm_name(i["summary"]["title"]),"knowledge",rh)
+                self.event("name",norm_name(title),"knowledge",rh)
             positive=(s["state"]=="selected" and s["applicability"] in POSITIVE
                       and s["claim_kind"]=="effective_behavior" and s["polarity"]=="positive")
             def edge(ref,direction,match=None):
-                self.object(ref,"unresolved" if unresolved(ref) else "referenced")
-                self.event("object",ref,direction,rh,match)
+                routed=route(ref)
+                self.object(ref,"unresolved" if unresolved(ref) else "referenced",routed)
+                self.event_key("object",routed,direction,rh,match)
             if t=="mpkb:entity":
                 ref=p["resource"]
                 state="registered" if positive and s["applicability"]=="confirmed" and not unresolved(ref) else "candidate"
@@ -187,8 +198,7 @@ def write_summary_map(store,items,targets,documents):
             nonlocal offset
             p=CompactPage()
             for h in chunk:p.hit(h)
-            # An empty match table is not a valid summary record.
-            value=p.envelope("mpkb-summary/1")
+            value=p.envelope("mpkb-summary/2")
             n=len(wire(value))
             if n>INDEX_TARGET:
                 if len(chunk)==1:fail("single summary exceeds budget")

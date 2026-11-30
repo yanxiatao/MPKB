@@ -74,3 +74,24 @@ class ObjectIndexTests(unittest.TestCase):
         from core.documents import anchor_id
         self.assertEqual(len(anchor_id("r","a"*64)),45)
         self.assertNotEqual(anchor_id("r","a"*64),anchor_id("r","a"*63+"b"))
+
+    def test_compact_summary_hash_and_position(self):
+        from core.documents import compact_hash,expand_hash,summary_document
+        from protocol.strict import ProtocolError
+        for h in ("0"*64,"a"*64,"f"*64):
+            self.assertEqual(expand_hash(compact_hash(h)),h)
+        with self.assertRaises(ProtocolError):expand_hash("A"*42+"B")
+        with self.assertRaises(ProtocolError):summary_document("docs/x/"+"a"*64+"/index.html","b"*64,0)
+        with self.assertRaises(ProtocolError):summary_document("docs/x/"+"a"*64+"/index.html","a"*64,-1)
+        self.assertEqual(summary_document("docs/x/"+"a"*64+"/index.html","a"*64,2),"docs/x/"+"a"*64+"/summary/00002.html")
+    def test_content_hash_cache_does_not_skip_type_validation(self):
+        from core.storage import wire
+        from protocol.strict import ProtocolError,digest
+        with tempfile.TemporaryDirectory() as tmp:
+            writer=ContentWriter(Store(tmp))
+            value={"values":[1,2,3]}
+            self.assertEqual(writer.content_hash(value,wire(value)),digest("content",value))
+            self.assertEqual(writer.content_hash(value,wire(value)),digest("content",value))
+            self.assertEqual(writer.hash_hits,1)
+            invalid={"values":(1,2,3)}
+            with self.assertRaises(ProtocolError):writer.content_hash(invalid,wire(invalid))

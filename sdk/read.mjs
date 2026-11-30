@@ -61,26 +61,27 @@ function localDecoder(page){
     return read(value,0)
   }
 }
-function rowAnchor(h){
-  if(!/^[0-9a-f]{64}$/.test(h))fail("invalid document hash");
-  const bytes=h.match(/../g).map(x=>String.fromCharCode(parseInt(x,16))).join("");
-  return "r-"+btoa(bytes).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")
+function expandHash(s){
+  if(typeof s!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(s))fail("invalid compact hash");
+  const bytes=atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=");
+  const canonical=btoa(bytes).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  if(bytes.length!==32||canonical!==s)fail("noncanonical compact hash");
+  return Array.from(bytes,c=>c.charCodeAt(0).toString(16).padStart(2,"0")).join("")
 }
-function unpack(page,encoded){
-  if(!Array.isArray(encoded)||encoded.length!==2)fail("invalid packed hit");
-  const r=at(page.rows,encoded[0]);
+function unpack(page,index,manifest){
+  const r=at(page.rows,index);
   if(!Array.isArray(r)||r.length!==5+SUMMARY_FIELDS.length)fail("invalid packed row");
   const [rh,ch,block,row,doc,...fields]=r;
-  const row_hash="sha256:"+rh,content_hash="sha256:"+ch;
-  if(!validHash(row_hash)||!validHash(content_hash)||!Number.isSafeInteger(row)||row<0)fail("invalid packed row identity");
-  const documentPath=at(page.docs,doc);
-  if(!pathOK(documentPath))fail("invalid document path");
+  const row_hash="sha256:"+expandHash(rh),content_hash="sha256:"+expandHash(ch);
+  if(!Number.isSafeInteger(row)||row<0||!Number.isSafeInteger(doc)||doc<0||doc>999999999)fail("invalid packed row position");
+  const indexPath=manifest.document,revision=manifest.doc_revision;
+  if(!pathOK(indexPath)||!indexPath.startsWith("docs/")||typeof revision!=="string"||
+     !/^[0-9a-f]{64}$/.test(revision)||!indexPath.endsWith("/"+revision+"/index.html"))fail("invalid document template");
+  const documentPath=indexPath.slice(0,-"index.html".length)+"summary/"+String(doc).padStart(5,"0")+".html";
   const summary={detail_available:true};
   SUMMARY_FIELDS.forEach((k,i)=>summary[k]=at(page.values,fields[i]));
-  const matches=at(page.matches,encoded[1]);
-  if(!Array.isArray(matches))fail("invalid packed relation matches");
   return {row_hash,summary,target:{block:at(page.blocks,block),row,row_hash,content_hash},
-    document:{path:documentPath,anchor:rowAnchor(rh)},matches}
+    document:{path:documentPath,anchor:"r-"+rh}}
 }
 function unpackRow(page,index){
   format(page,"mpkb-rows/2");
@@ -195,7 +196,7 @@ export class Client{
     const v=candidates[0];
     if(pack&&v.pack?.id!==pack)fail("target mismatch","invalid_request");
     if(version!==undefined&&v.target.version!==version)fail("explicit pack version retired or unsupported","retired");
-    const m=format(await this.asset(v.manifest,b,{nodes}),"mpkb-view/3");
+    const m=format(await this.asset(v.manifest,b,{nodes}),"mpkb-view/4");
     if(m.view_id!==v.view_id||m.instance_id!==d.instance_id||!eq(m.metadata.target,v.target)||m.normalization!=="ascii-trim-lower/1")fail("view mismatch");
     return new Session(this,{nodes,release_id:current.release_id,instance_id:d.instance_id,view_id:v.view_id,manifest_hash:v.manifest.hash,manifest:m,open_metrics:stats(b)})
   }
@@ -242,13 +243,13 @@ class Session{
       b.summaryPages??=new Map();
       let block=b.summaryPages.get(p.locator.hash);
       if(!block){
-        block=format(await this.client.asset(p.locator,b,this),"mpkb-summary/1");
+        block=format(await this.client.asset(p.locator,b,this),"mpkb-summary/2");
         if(!Array.isArray(block.rows)||block.rows.length!==p.count)fail("summary count mismatch");
         // Bound even warm-cache parsed pages.
         if(b.summaryPages.size>=32)b.summaryPages.clear();
         b.summaryPages.set(p.locator.hash,block)
       }
-      const hit=unpack(block,[row,0]);hit.matches=matches;
+      const hit=unpack(block,row,this.manifest);hit.matches=matches;
       if(hit.row_hash.slice(7,8)!==bucket.toString(16))fail("summary bucket mismatch");
       return hit
     }

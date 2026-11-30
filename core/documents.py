@@ -6,9 +6,28 @@ from collections import defaultdict
 from protocol.strict import canonical,digest,fail
 
 def esc(s):return escape(str(s),quote=True)
+def compact_hash(h):
+    if not isinstance(h,str) or len(h)!=64 or any(c not in "0123456789abcdef" for c in h):
+        fail("invalid full hash")
+    return base64.urlsafe_b64encode(bytes.fromhex(h)).decode("ascii").rstrip("=")
+
+def expand_hash(h):
+    if not isinstance(h,str) or len(h)!=43 or any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-" for c in h):
+        fail("invalid compact hash")
+    result=base64.urlsafe_b64decode(h+"=").hex()
+    if compact_hash(result)!=h:fail("noncanonical compact hash")
+    return result
+
 def anchor_id(kind,h):
-    # All 256 hash bits preserved; 43 URL-safe characters instead of 64 hex.
-    return kind+"-"+base64.urlsafe_b64encode(bytes.fromhex(h)).decode("ascii").rstrip("=")
+    return kind+"-"+compact_hash(h)
+
+def summary_document(index_path,revision,number):
+    if (not isinstance(index_path,str) or not isinstance(revision,str) or len(revision)!=64 or
+        any(c not in "0123456789abcdef" for c in revision) or
+        not index_path.startswith("docs/") or not index_path.endswith("/"+revision+"/index.html") or
+        type(number) is not int or not 0<=number<=999999999):
+        fail("invalid summary document position")
+    return index_path[:-len("index.html")]+"summary/"+str(number).zfill(5)+".html"
 
 def link(from_path,to_path,caption,anchor=None):
     # All compiler paths are normalized relative POSIX paths; no cwd/stat work.
@@ -72,7 +91,7 @@ def documents(store,view,items,revision,instance):
             anchor=anchor_id("r",row["row_hash"][7:])
             parts.append(article)
             s=row["semantic"]
-            results[row["row_hash"]]={"path":path,"anchor":anchor,"label":row["summary"]["title"]+" · "+s["state"]+" / "+s["applicability"]+(" · "+str(s["cell"]) if s["cell"] is not None else "")}
+            results[row["row_hash"]]={"path":path,"anchor":anchor,"page":page_no-1,"label":row["summary"]["title"]+" · "+s["state"]+" / "+s["applicability"]+(" · "+str(s["cell"]) if s["cell"] is not None else "")}
         raw=page(context,"".join(parts))
         if len(raw)>96*1024:fail("HTML file budget")
         store.put(path,raw,"docs");pages.append(path);batch=[];size=0

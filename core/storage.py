@@ -1,9 +1,10 @@
 """Deterministic byte-bounded content, effective rows and shared summary encoding."""
 from pathlib import Path
-from collections import defaultdict
+from collections import OrderedDict
 import hashlib
 import json
-from protocol.strict import canonical,digest,sha256,fail,loads
+from protocol.strict import canonical,digest,sha256,fail,loads,check_tree
+from .documents import compact_hash
 from protocol.model import key
 
 BLOCK_TARGET=384*1024
@@ -89,6 +90,27 @@ class ContentWriter:
     def __init__(self,store):
         self.store=store
         self.locators={}
+        # Exact validated content-byte cache, bounded independently of row count.
+        self._hashes=OrderedDict()
+        self._hash_bytes=0
+        self.hash_hits=0
+        self.hash_misses=0
+    def content_hash(self,content,raw):
+        cached=self._hashes.get(raw)
+        if cached is not None:
+            # Never bypass semantic type validation on a cache hit (e.g. tuple
+            # vs list can have identical Python JSON output).
+            check_tree(content)
+            self._hashes.move_to_end(raw)
+            self.hash_hits+=1
+            return cached
+        h=digest("content",content)
+        self.hash_misses+=1
+        if len(raw)<=4096:
+            self._hashes[raw]=h;self._hash_bytes+=len(raw)
+            while self._hash_bytes>16*1024*1024 or len(self._hashes)>32768:
+                k,_=self._hashes.popitem(last=False);self._hash_bytes-=len(k)
+        return h
     def add(self,contents):
         unique={}
         for h,c in contents:
@@ -145,10 +167,10 @@ def write_rows(store,items,contents):
 SUMMARY_FIELDS=("title","text","type","state","applicability","claim_kind","polarity","cell","impact","domain")
 
 class CompactPage:
-    """Local dictionaries for the single shared summary projection."""
+    """One summary projection, full hashes encoded losslessly and doc page numbers."""
     def __init__(self):
-        self.values=[];self.blocks=[];self.docs=[];self.rows=[];self.matches=[]
-        self._values={};self._blocks={};self._docs={};self._rows={};self._matches={}
+        self.values=[];self.blocks=[];self.rows=[]
+        self._values={};self._blocks={}
     @staticmethod
     def intern(value,table,lookup):
         k=value if isinstance(value,str) else wire(value)
@@ -156,18 +178,15 @@ class CompactPage:
             lookup[k]=len(table);table.append(value)
         return lookup[k]
     def hit(self,h):
-        rh=h["row_hash"]
-        if rh not in self._rows:
-            t=h["target"];doc=h["document"]
-            from .documents import anchor_id
-            if doc["anchor"]!=anchor_id("r",rh[7:]):fail("unexpected anchor")
-            self._rows[rh]=len(self.rows)
-            self.rows.append([rh[7:],t["content_hash"][7:],
-                self.intern(t["block"],self.blocks,self._blocks),t["row"],
-                self.intern(doc["path"],self.docs,self._docs),
-                *[self.intern(h["summary"][k],self.values,self._values) for k in SUMMARY_FIELDS]])
-        match=self.intern(h["matches"],self.matches,self._matches)
-        return [self._rows[rh],match]
+        rh=h["row_hash"];t=h["target"];doc=h["document"]
+        rh64=compact_hash(rh[7:])
+        if doc["anchor"]!="r-"+rh64:fail("unexpected anchor")
+        number=doc["page"]
+        if type(number) is not int or number<0 or number>999999999:
+            fail("invalid primary document page number")
+        self.rows.append([rh64,compact_hash(t["content_hash"][7:]),
+            self.intern(t["block"],self.blocks,self._blocks),t["row"],number,
+            *[self.intern(h["summary"][k],self.values,self._values) for k in SUMMARY_FIELDS]])
     def envelope(self,fmt,**fields):
-        return {"format":fmt,"values":self.values,"blocks":self.blocks,"docs":self.docs,
-            "rows":self.rows,"matches":self.matches,**fields}
+        return {"format":fmt,"values":self.values,"blocks":self.blocks,
+            "rows":self.rows,**fields}

@@ -88,11 +88,12 @@ def run(total,rows_per_pack,probe=False):
             elif path.startswith("index/"):breakdown["index_other"]+=loc["bytes"]
         unique_paths=len(store.assets)
         unique_content=len(writer.locators)
+        hash_cache={"hits":writer.hash_hits,"misses":writer.hash_misses,"retained_bytes":writer._hash_bytes}
         elapsed=time.perf_counter()-start
         if probe:
             begin=time.perf_counter();query=query_probe(tmp,store,first);probe_seconds=time.perf_counter()-begin
     return {"mode":"physical-stage shared-store benchmark","rows":count,"packs":pack,"rows_per_pack":rows_per_pack,
-        "unique_content":unique_content,"reused_content_rows":count-unique_content,
+        "unique_content":unique_content,"reused_content_rows":count-unique_content,"content_hash_cache":hash_cache,
         "unique_paths":unique_paths,"bytes_by_role":dict(roles),"files_by_role":dict(files),"breakdown_bytes":dict(breakdown),"total_bytes":sum(roles.values()),
         "path_breakdown":dict(path_breakdown),"size_breakdown":dict(size_breakdown),
         "posting_counts":dict(postings),"index_key_counts":dict(keys),"max_new_bytes_per_view":max_partition,
