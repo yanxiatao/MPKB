@@ -24,7 +24,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory public-knowledge
 - locator 为 node/path/hash/bytes；路径相对节点根，哈希覆盖解码字节。
 - Content Block：规范化 type/type_version/payload 与 content_hash。
 - Row Block：有效语义（命题、scope、cell、状态、资源解析、证据、目标等）、content_hash、row_hash、直接内容定位。row_hash = digest("effective-row", {semantic,content_hash})，不含物理 locator。
-- Index：规范化完整键的 JCS SHA-256 十六进制前缀路由；比较完整键；大 posting 有界目录及叶页。search 摘要、角色及固定详情定位，get 校验行与内容及其属于固定 View 的身份索引命中。
+- Index v2：规范化完整键的 JCS SHA-256 有序范围路由，比较完整键；小 posting 共享页，大 posting 有界目录及叶页；页内行、摘要字段、块定位、文档路径和匹配角色字典去重，命中使用整数引用。search 摘要、角色及固定详情定位，get 校验行与内容及其属于固定 View 的身份索引命中。
 - HTML：按主题聚合，预分配 doc_revision 路径，正文/导航双向普通链接；名称/别名/关系链接到同一锚点。固定页面标注修订及当前入口，不依赖 JS。过长文章显式拒绝，请拆源文档。
 - Release 的资产树固定全部必要文件；verify 校验哈希和 JSON 强 locator 闭包。
 
@@ -49,8 +49,20 @@ peer 刷新仅显式 --allow-loopback 且 loopback IP，读取直接配置的 lo
 
 分批 build --view PLAN 产生 partition.json；join --part DIR … --output STAGE 检查全部计划齐备。逻辑 View ID 一致，独立分区的 Content Block 物理打包可不同，尚未满足相同物理布局字节完全一致的最终闸门。
 
-Rspress 2 Default 仍是应用前端。此目录生成的纯 HTML 是知识文档/本地测试入口，不替换正式 Rspress 主题；M4 再完成网站的搜索交互及同站部署整合。
+Rspress 2 Default 仍是应用前端。此目录生成的纯 HTML 是知识文档/本地测试入口，不替换正式 Rspress 主题；M4 再完成网站的搜索交互及同站部署整合。玩家知识详情与普通网页 LLM 必须共用唯一固定 HTML 正文及 URL；Rspress 入口/搜索链接到该正文，不复制为第二套 MDX/Markdown/HTML，不生成 llms-full.txt 或独立 LLM 正文。主题适配不得依赖 JS 才能看到结论，也不得以隐藏正文或 hydration payload 重复保存全部知识；正式主题整合仍待 M4 实测。
 
 ## 4. 验收与容量
 
-普通 CI 执行 M1、M2 Python、本地双实例 Node HTTP、1000 行物理 smoke、Rspress 构建。容量实验使用 tools/benchmark.py（100000 / 1000000 有效行，10000 行/包分区）。它直接生成合成有效行，测实际文件、字节、posting、RSS、wall time；非全源 M1 验证、真实分析或真实包比例，不计保留的第二发布、Release 资产树/托管成本。基准结果见 Actions 日志及 artifact，不把脚本存在当实验通过。M2 尚需完成完整容量/查询基准、物理等价、实际浏览器跨 origin 验收和上述生产边界，不能提前宣称全部通过。
+普通 CI 执行 M1、M2 Python、本地双实例 Node HTTP、1000 行物理 smoke、Rspress 构建。容量实验使用 tools/benchmark.py：先 10000 行、单包分区、真实冷 HTTP 查询；构建 <=25 秒、<=90 MiB、<=1500 路径，冷搜索 <=12 请求且 <=1 MiB，全部满足才允许后续 100000 行（10000 行/包分区）。不自动启动百万行。阈值是初始实验门槛，非实际托管承诺。它直接生成合成有效行，测实际文件、字节、posting、RSS、wall time；非全源 M1 验证、真实分析或真实包比例，不计保留的第二发布、Release 资产树/托管成本。基准结果见 Actions 日志及 artifact，不把脚本存在当实验通过。M2 尚需完成完整容量/查询基准、物理等价、实际浏览器跨 origin 验收和上述生产边界，不能提前宣称全部通过。
+
+## 5. 真实规模样本（仅离线调查）
+
+采用 E6E (MC 1.16.5)、ATM9 (MC 1.20.1)、GTNH (MC 1.7.10)，以实际安装的包发行版为准：
+
+```sh
+python -m tools.survey --sample e6e --root /path/to/e6e/minecraft --version INSTALLED_VERSION --output e6e-survey.json
+python -m tools.survey --sample atm9 --root /path/to/atm9/minecraft --version INSTALLED_VERSION --output atm9-survey.json
+python -m tools.survey --sample gtnh --root /path/to/gtnh/minecraft --version INSTALLED_VERSION --output gtnh-survey.json
+```
+
+统计本地 JAR、静态配方 JSON、标签 JSON、语言键观测、class、脚本、配置和任务文件。只读取明确目录，不执行 Mod/脚本，不读取账号、存档或日志，不下载整合包；动态注册/实际生效仍 unknown。只有拿到实际样本报告后才用它们校准合成负载；不能把这些文件计数当成游戏完整知识数。

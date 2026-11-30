@@ -13,6 +13,27 @@ const pathOK=s=>typeof s==="string"&&/^[A-Za-z0-9_.\/-]+$/.test(s)&&!s.startsWit
 async function hash(bytes){return "sha256:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("")}
 async function digest(domain,value){checkTree(value);return hash(enc.encode(canonicalize({format:"mpks/"+domain+"/1",value})))}
 function format(x,f){if(!x||x.format!==f)fail("unsupported format: "+f,"unsupported");return x}
+const SUMMARY_FIELDS=["title","text","type","state","applicability","claim_kind","polarity","cell","impact","domain"];
+function at(table,id){
+  if(!Array.isArray(table)||!Number.isSafeInteger(id)||id<0||id>=table.length)fail("invalid packed table reference");
+  return table[id]
+}
+function unpack(page,encoded){
+  if(!Array.isArray(encoded)||encoded.length!==2)fail("invalid packed hit");
+  const r=at(page.rows,encoded[0]);
+  if(!Array.isArray(r)||r.length!==5+SUMMARY_FIELDS.length)fail("invalid packed row");
+  const [rh,ch,block,row,doc,...fields]=r;
+  const row_hash="sha256:"+rh,content_hash="sha256:"+ch;
+  if(!validHash(row_hash)||!validHash(content_hash)||!Number.isSafeInteger(row)||row<0)fail("invalid packed row identity");
+  const documentPath=at(page.docs,doc);
+  if(!pathOK(documentPath))fail("invalid document path");
+  const summary={detail_available:true};
+  SUMMARY_FIELDS.forEach((k,i)=>summary[k]=at(page.values,fields[i]));
+  const matches=at(page.matches,encoded[1]);
+  if(!Array.isArray(matches))fail("invalid packed relation matches");
+  return {row_hash,summary,target:{block:at(page.blocks,block),row,row_hash,content_hash},
+    document:{path:documentPath,anchor:"r-"+rh},matches}
+}
 function localURL(s){const u=new URL(s);return u.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(u.hostname)}
 function validateURL(value,allowLocal=false){
   let u;try{u=new URL(value)}catch{fail("invalid URL","invalid_request")}
@@ -125,7 +146,22 @@ class Session{
     for(let depth=0;depth<=64;depth++){
       const page=await this.client.asset(loc,b,this);
       if(page.kind!==kind)fail("index kind mismatch");
-      if(page.format==="mpkb-index-leaf/1")return page.entries.find(e=>eq(e.key,k))||null;
+      if(page.format==="mpkb-index-leaf/1"||page.format==="mpkb-index-leaf/2"){
+        if(!Array.isArray(page.entries))fail("invalid index entries");
+        const entry=page.entries.find(e=>eq(e.key,k));
+        return entry?(page.format==="mpkb-index-leaf/2"?{...entry,packed:page}:entry):null
+      }
+      if(page.format==="mpkb-index-range/2"){
+        if(!Array.isArray(page.children)||!page.children.length||page.children.length>128)fail("invalid range directory");
+        let previous="";
+        for(const c of page.children){
+          if(typeof c.upper!=="string"||!/^[0-9a-f]{64}$/.test(c.upper)||c.upper<=previous)fail("invalid range order");
+          previous=c.upper
+        }
+        const child=page.children.find(c=>h<=c.upper);
+        if(!child)return null;
+        loc=child.locator;continue
+      }
       format(page,"mpkb-index-directory/1");
       if(page.depth!==depth)fail("index depth mismatch");
       loc=page.children[h[depth]];if(!loc)return null
@@ -134,14 +170,20 @@ class Session{
   }
   async posting(entry,offset,limit,b){
     if(!entry)return [];
-    if(entry.hits){if(entry.count!==entry.hits.length)fail("posting count");return entry.hits.slice(offset,offset+limit)}
+    if(!Number.isSafeInteger(entry.count)||entry.count<0)fail("invalid posting count");
+    if(entry.hits){
+      if(!Array.isArray(entry.hits)||entry.count!==entry.hits.length)fail("posting count");
+      const selected=entry.hits.slice(offset,offset+limit);
+      return entry.packed?selected.map(h=>unpack(entry.packed,h)):selected
+    }
     const hits=[];
     const visit=async(loc,start,max,depth)=>{
       if(depth>12)fail("posting depth");
       const p=await this.client.asset(loc,b,this);
-      if(p.format==="mpkb-posting/1"){
-        if(p.hits.length!==max)fail("posting leaf count");
-        hits.push(...p.hits.slice(start,start+(limit-hits.length)));return
+      if(p.format==="mpkb-posting/1"||p.format==="mpkb-posting/2"){
+        if(!Array.isArray(p.hits)||p.hits.length!==max)fail("posting leaf count");
+        const selected=p.hits.slice(start,start+(limit-hits.length));
+        hits.push(...(p.format==="mpkb-posting/2"?selected.map(h=>unpack(p,h)):selected));return
       }
       format(p,"mpkb-posting-directory/1");
       if(p.children.reduce((a,c)=>a+c.count,0)!==max)fail("posting directory count");

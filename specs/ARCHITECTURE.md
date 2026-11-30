@@ -64,3 +64,7 @@ MUST 为强制，SHOULD 为默认（偏离记录理由），MAY 为可选。阶�
 [STORAGE](STORAGE.md)、[STATIC-INDEX](STATIC-INDEX.md)、[QUERY](QUERY.md) 定义有界机器索引、语义导航及有效摘要。[PUBLISHING](PUBLISHING.md)、[DEPLOYMENT](DEPLOYMENT.md)、[INTEROP](INTEROP.md) 定义单实例多静态节点、独立 Fork 与轻量发现/读取。单人维护不引入全球 authority、分区发布者、跨组织保留承诺、数字签名网络、分布式事务、自动全网爬取或存储调度。
 
 [ROADMAP](ROADMAP.md) 定义 1/10/100 包目标及阶段验收。目标目录 protocol/、knowledge/、core/、sdk/、cli/、site/、deploy/、tools/analyzer/、integrations/llm/、fixtures/、tests/；按实际实现建立，不预建空框架。0.4.1 收敛修订不改变五种职责、不引入新服务。先固定最小可执行契约和合成基准，避免继续扩大规范范围。本次只更新规范及场景，不部署、不接入真实数据。
+
+### M2.1 实现收敛补充
+
+玩家与网页 LLM 共享一套固定可读 HTML 知识详情和 URL，由同一有效视图生成；不再生成 LLM 专用正文副本。Rspress Default 主题不变，正式主题整合不得引入第二套全量正文。llms.txt 只导航，结构化机器数据和紧凑索引保留。

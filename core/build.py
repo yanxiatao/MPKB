@@ -6,7 +6,7 @@ from protocol.strict import canonical,digest,sha256,fail
 from protocol.model import key
 from .source import load_source
 from .effective import compile_view,POSITIVE
-from .storage import Store,ContentWriter,write_rows,write_index,norm_name
+from .storage import Store,ContentWriter,write_rows,write_index,norm_name,wire
 from .documents import documents,navigation,summary,page,esc,link
 from .storage import label_ref
 
@@ -15,7 +15,7 @@ from .source import commit_id,git,safe_path
 from protocol.strict import loads
 import re
 
-RULES="mpkb-m2/1"
+RULES="mpkb-m2/2"
 KINDS=("identity","name","recipe_input","recipe_output","diagnostic_input","diagnostic_output","membership","subject","external_resource")
 
 def refkey(r):
@@ -24,15 +24,21 @@ def refkey(r):
     return r
 
 def build_view(store,writer,view,instance):
-    pairs=sorted(view["rows"],key=lambda x:key(x[0]))
-    locators=writer.add(c for s,c in pairs)
-    targets=write_rows(store,pairs,locators)
-    items=[];seen=set()
-    for s,c in pairs:
-        ch=digest("content",c);rh=digest("effective-row",{"semantic":s,"content_hash":ch})
+    items=[];seen=set();content_cache={}
+    # Physical serializer is only a cache key. The actual semantic hash uses
+    # strict JCS exactly once for each unique content/row.
+    for s,c in view["rows"]:
+        ck=wire(c)
+        ch=content_cache.get(ck)
+        if ch is None:
+            ch=digest("content",c);content_cache[ck]=ch
+        rh=digest("effective-row",{"semantic":s,"content_hash":ch})
         if rh in seen:continue
         seen.add(rh)
-        items.append({"semantic":s,"content":c,"row_hash":rh,"summary":summary(s,c)})
+        items.append({"semantic":s,"content":c,"content_hash":ch,"row_hash":rh,"summary":summary(s,c)})
+    items.sort(key=lambda i:i["row_hash"])
+    locators=writer.add((i["content_hash"],i["content"]) for i in items)
+    targets=write_rows(store,items,locators)
     meta={k:v for k,v in view.items() if k!="rows"}
     view_id=digest("view",{"rules":RULES,"metadata":meta,"rows":sorted(seen)})
     revision=digest("doc-revision",{"view_id":view_id,"instance":instance,"rules":RULES})[7:]
@@ -46,8 +52,13 @@ def build_view(store,writer,view,instance):
         s,c=i["semantic"],i["content"];p=s.get("resolved_payload",c["payload"])
         if c["type"]=="mpkb:entity" and s["state"]=="selected" and s["applicability"] in POSITIVE:
             names[key(p["resource"])].update([p["name"],*p.get("aliases",[])])
+    key_cache={}
+    def index_key(k):
+        raw=wire(k)
+        if raw not in key_cache:key_cache[raw]=key(k)
+        return key_cache[raw]
     def add(kind,k,item,match=None,labels=()):
-        kb=key(k);bucket=indexes[kind].setdefault(kb,[k,{}])[1]
+        kb=index_key(k);bucket=indexes[kind].setdefault(kb,[k,{}])[1]
         h=item["row_hash"]
         if h not in bucket:
             bucket[h]={"row_hash":h,"summary":item["summary"],"target":targets[h],
@@ -64,7 +75,7 @@ def build_view(store,writer,view,instance):
         add("name",norm_name(s["id"]),i,labels=[s["id"]])
         def subject(r):
             add("subject",refkey(r),i,labels=[label_ref(r)])
-            for name in sorted({label_ref(r),*names.get(key(r),set())}):
+            for name in sorted({label_ref(r),*names.get(index_key(r),set())}):
                 add("name",norm_name(name),i,labels=[name])
         if t=="mpkb:entity":
             subject(p["resource"])
@@ -83,19 +94,20 @@ def build_view(store,writer,view,instance):
                 for r in p[field]:
                     ref=r["ref"];subject(ref)
                     kind=("recipe_" if positive else "diagnostic_")+suffix
-                    add(kind,refkey(ref),i,{k:v for k,v in r.items() if k!="ref"},labels=sorted({label_ref(ref),*names.get(key(ref),set())}))
+                    add(kind,refkey(ref),i,{k:v for k,v in r.items() if k!="ref"},labels=sorted({label_ref(ref),*names.get(index_key(ref),set())}))
             if "machine" in p:subject(p["machine"])
         if t=="mpkb:external_resource":
             for sub in p["subjects"]:
                 add("external_resource",[sub["kind"],sub["id"]],i,{"declared_scope":sub["declared_scope"],"unresolved":sub.get("unresolved",False)},labels=[sub["id"]+" · "+p["title"]])
     roots={}
     counts={}
+    sizes={}
     for kind,entries in indexes.items():
         normalized={}
         for kb,(k,hits) in entries.items():
-            for h in hits.values():h["matches"].sort(key=key)
+            for h in hits.values():h["matches"].sort(key=wire)
             normalized[kb]=[k,list(hits.values())]
-        roots[kind]=write_index(store,kind,normalized)
+        roots[kind]=write_index(store,kind,normalized,sizes)
         counts[kind]={"keys":len(entries),"postings":sum(len(hits) for k,hits in entries.values())}
     navigation(store,doc,view,nav)
     manifest={"format":"mpkb-view/1","view_id":view_id,"instance_id":instance,"metadata":meta,"doc_revision":revision,

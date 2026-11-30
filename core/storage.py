@@ -2,9 +2,9 @@
 from pathlib import Path
 from collections import defaultdict
 import hashlib
+import json
 from protocol.strict import canonical,digest,sha256,fail,loads
 from protocol.model import key
-import unicodedata
 
 BLOCK_TARGET=384*1024
 BLOCK_HARD=1024*1024
@@ -23,16 +23,21 @@ def label_ref(ref):
 
 def hash_key(k):return hashlib.sha256(canonical(k)).hexdigest()
 
+def wire(value):
+    # Physical envelopes contain only trusted compiler-generated JSON.
+    # Actual bytes are hash-verified; semantic identities still use strict JCS.
+    return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8")
+
 class Store:
     def __init__(self,root):
         self.root=Path(root)
         self.root.mkdir(parents=True,exist_ok=True)
         self.assets={}
-    def put(self,path,raw,node="web"):
+    def put(self,path,raw,node="web",*,known_hash=None):
         from .source import safe_path
         safe_path(path)
         p=self.root/path
-        h=sha256(raw)
+        h=known_hash or sha256(raw)
         if p.exists():
             if p.read_bytes()!=raw:fail("immutable path collision: "+path)
         else:
@@ -43,10 +48,10 @@ class Store:
     def json(self,path,v,node="web"):
         return self.put(path,canonical(v),node)
     def block(self,prefix,v,node,hard):
-        raw=canonical(v)
+        raw=wire(v)
         if len(raw)>hard:fail("oversized block")
-        h=sha256(raw)[7:]
-        return self.put(prefix+"/"+h[:2]+"/"+h+".json",raw,node)
+        h=sha256(raw)
+        return self.put(prefix+"/"+h[7:9]+"/"+h[7:]+".json",raw,node,known_hash=h)
     def asset_manifest(self):
         # Release binds a bounded tree of asset lists (not itself/current).
         items=[v for _,v in sorted(self.assets.items())]
@@ -67,15 +72,16 @@ def directory(store,locators,prefix,node,fmt):
     return store.block(prefix,{"format":fmt,"children":children},node,INDEX_HARD)
 
 def grouped(items,make,target=BLOCK_TARGET,hard=BLOCK_HARD):
-    # make is an envelope with a single sequence. Account encoded entries
-    # independently, then verify actual JCS size of the completed envelope.
-    part=[];size=len(canonical(make([])))
+    # Measure trusted physical envelopes once per entry, not strict-JCS
+    # traversal of the same growing page on every split.
+    overhead=len(wire(make([])))
+    part=[];size=overhead
     for item in items:
-        n=len(canonical(item))+1
-        if n+len(canonical(make([])))>hard:fail("single record exceeds hard block budget")
+        n=len(wire(item))+1
+        if n+overhead>hard:fail("single record exceeds hard block budget")
         if part and size+n>target:
             yield part
-            part=[];size=len(canonical(make([])))
+            part=[];size=overhead
         part.append(item);size+=n
     if part:yield part
 
@@ -85,8 +91,7 @@ class ContentWriter:
         self.locators={}
     def add(self,contents):
         unique={}
-        for c in contents:
-            h=digest("content",c)
+        for h,c in contents:
             if h not in self.locators:unique[h]={"content_hash":h,"content":c}
         make=lambda rows:{"format":"mpkb-content/1","rows":rows}
         for part in grouped((unique[h] for h in sorted(unique)),make):
@@ -95,31 +100,82 @@ class ContentWriter:
                 self.locators[x["content_hash"]]={"block":loc,"row":i,"content_hash":x["content_hash"]}
         return self.locators
 
-def write_rows(store,rows,contents):
+def write_rows(store,items,contents):
     make=lambda rows:{"format":"mpkb-rows/1","rows":rows}
-    entries=[]
-    for sem,content in rows:
-        h=digest("content",content)
-        identity={"semantic":sem,"content_hash":h}
-        rh=digest("effective-row",identity)
-        entries.append({"row_hash":rh,**identity,"content":contents[h]})
+    entries=[{"row_hash":i["row_hash"],"semantic":i["semantic"],"content_hash":i["content_hash"],
+              "content":contents[i["content_hash"]]} for i in items]
     entries.sort(key=lambda r:r["row_hash"])
-    seen=set();unique=[]
-    for r in entries:
-        if r["row_hash"] not in seen:
-            seen.add(r["row_hash"]);unique.append(r)
     targets={}
-    for part in grouped(unique,make):
+    for part in grouped(entries,make):
         loc=store.block("data/rows",make(part),"data",BLOCK_HARD)
         for i,r in enumerate(part):
             targets[r["row_hash"]]={"block":loc,"row":i,"row_hash":r["row_hash"],"content_hash":r["content_hash"]}
     return targets
 
-def write_posting(store,hits):
-    make=lambda hits:{"format":"mpkb-posting/1","hits":hits}
+SUMMARY_FIELDS=("title","text","type","state","applicability","claim_kind","polarity","cell","impact","domain")
+
+class CompactPage:
+    """Local dictionaries, dense hit IDs, no cross-page summary fetches."""
+    def __init__(self):
+        self.values=[];self.blocks=[];self.docs=[];self.rows=[];self.matches=[]
+        self._values={};self._blocks={};self._docs={};self._rows={};self._matches={}
+    @staticmethod
+    def intern(value,table,lookup):
+        k=value if isinstance(value,str) else wire(value)
+        if k not in lookup:
+            lookup[k]=len(table);table.append(value)
+        return lookup[k]
+    def hit(self,h):
+        rh=h["row_hash"]
+        if rh not in self._rows:
+            t=h["target"];doc=h["document"]
+            if doc["anchor"]!="r-"+rh[7:]:fail("unexpected anchor")
+            self._rows[rh]=len(self.rows)
+            self.rows.append([rh[7:],t["content_hash"][7:],
+                self.intern(t["block"],self.blocks,self._blocks),t["row"],
+                self.intern(doc["path"],self.docs,self._docs),
+                *[self.intern(h["summary"][k],self.values,self._values) for k in SUMMARY_FIELDS]])
+        match=self.intern(h["matches"],self.matches,self._matches)
+        return [self._rows[rh],match]
+    def envelope(self,fmt,**fields):
+        return {"format":fmt,"values":self.values,"blocks":self.blocks,"docs":self.docs,
+            "rows":self.rows,"matches":self.matches,**fields}
+
+def _posting_page(hits):
+    p=CompactPage()
+    return p.envelope("mpkb-posting/2",hits=[p.hit(h) for h in hits])
+
+def _index_page(kind,entries):
+    p=CompactPage();out=[]
+    for _,entry,_ in entries:
+        if "posting" in entry:out.append(entry)
+        else:out.append({"key":entry["key"],"count":entry["count"],"hits":[p.hit(h) for h in entry["hits"]]})
+    return p.envelope("mpkb-index-leaf/2",kind=kind,entries=out)
+
+def _size_hint(h,cache):
+    # Shared across all key occurrences. Conservative approximate independent
+    # cost; actual encoded page is measured before writing. No repeated JCS.
+    rh=h["row_hash"]
+    if rh not in cache:
+        t=h["target"];s=h["summary"]
+        cache[rh]=160+len(wire([s[k] for k in SUMMARY_FIELDS]))+len(wire(t["block"]))//8+len(h["document"]["path"])//8
+    return cache[rh]+len(wire(h["matches"]))+12
+
+def write_posting(store,hits,sizes):
     pages=[]
-    for part in grouped(hits,make,INDEX_TARGET,INDEX_HARD):
-        pages.append({"count":len(part),"locator":store.block("index/posting",make(part),"index",INDEX_HARD)})
+    def emit(chunk):
+        value=_posting_page(chunk)
+        if len(wire(value))>INDEX_TARGET and len(chunk)>1:
+            mid=len(chunk)//2;emit(chunk[:mid]);emit(chunk[mid:]);return
+        pages.append({"count":len(chunk),"locator":store.block("index/posting",value,"index",INDEX_HARD)})
+    part=[];size=512
+    for h in hits:
+        n=_size_hint(h,sizes)
+        if part and size+n>INDEX_TARGET:
+            emit(part);part=[];size=512
+        part.append(h);size+=n
+    if part:emit(part)
+    if len(pages)==1:return pages[0]
     while len(pages)>128:
         new=[]
         for i in range(0,len(pages),128):
@@ -128,25 +184,44 @@ def write_posting(store,hits):
         pages=new
     return {"count":len(hits),"locator":store.block("index/posting",{"format":"mpkb-posting-directory/1","children":pages},"index",INDEX_HARD)}
 
-def write_index(store,kind,items):
-    # items: canonical key bytes -> [original key, sorted summary hits].
+def write_index(store,kind,items,sizes=None):
+    # Sorted full-key hash ranges pack unrelated small postings together.
+    # Lookup compares full canonical key; equal hashes are kept together.
+    sizes={} if sizes is None else sizes
     entries=[]
-    for kb,(k,hits) in sorted(items.items()):
-        ordered=sorted(hits,key=lambda hit:(hit["row_hash"],key(hit)))
+    for kb,(k,hits) in items.items():
+        ordered=sorted(hits,key=lambda hit:hit["row_hash"])
         entry={"key":k,"count":len(ordered)}
-        if sum(len(canonical(h))+1 for h in ordered)>24*1024:
-            entry["posting"]=write_posting(store,ordered)
+        n=sum(_size_hint(h,sizes) for h in ordered)+len(kb)+40
+        # Only truly large lists get independent posting pages.
+        if n>INDEX_TARGET*3//4:
+            entry["posting"]=write_posting(store,ordered,sizes)
+            n=len(wire(entry))+32
         else:entry["hits"]=ordered
-        entries.append((hash_key(k),entry))
-    def branch(items,depth):
-        leaf={"format":"mpkb-index-leaf/1","kind":kind,"entries":[e for h,e in items]}
-        # At most 128 KiB targets; use full-key equality at every leaf.
-        if sum(len(canonical(e))+1 for h,e in items)+128<=INDEX_TARGET:
-            return store.block("index/"+kind,leaf,"index",INDEX_HARD)
-        if depth>=64:fail("hash collision / oversized index key")
-        buckets=defaultdict(list)
-        for h,e in items:buckets[h[depth]].append((h,e))
-        children={p:branch(v,depth+1) for p,v in sorted(buckets.items())}
-        return store.block("index/"+kind,{"format":"mpkb-index-directory/1","kind":kind,"depth":depth,"children":children},"index",INDEX_HARD)
-    # Fixed first hex routing makes small incremental groups independent.
-    return branch(entries,0)
+        entries.append((hashlib.sha256(kb).hexdigest(),entry,n))
+    entries.sort(key=lambda x:(x[0],wire(x[1]["key"])))
+    children=[]
+    def emit(chunk):
+        value=_index_page(kind,chunk)
+        if len(wire(value))>INDEX_TARGET and len(chunk)>1:
+            mid=len(chunk)//2
+            while mid<len(chunk) and chunk[mid-1][0]==chunk[mid][0]:mid+=1
+            if mid<len(chunk):
+                emit(chunk[:mid]);emit(chunk[mid:]);return
+        loc=store.block("index/"+kind,value,"index",INDEX_HARD)
+        children.append({"upper":chunk[-1][0] if chunk else "f"*64,"locator":loc})
+    part=[];size=512
+    for entry in entries:
+        if part and size+entry[2]>INDEX_TARGET and part[-1][0]!=entry[0]:
+            emit(part);part=[];size=512
+        part.append(entry);size+=entry[2]
+    if part or not children:emit(part)
+    if len(children)==1:return children[0]["locator"]
+    while len(children)>128:
+        new=[]
+        for i in range(0,len(children),128):
+            chunk=children[i:i+128]
+            loc=store.block("index/"+kind,{"format":"mpkb-index-range/2","kind":kind,"children":chunk},"index",INDEX_HARD)
+            new.append({"upper":chunk[-1]["upper"],"locator":loc})
+        children=new
+    return store.block("index/"+kind,{"format":"mpkb-index-range/2","kind":kind,"children":children},"index",INDEX_HARD)
