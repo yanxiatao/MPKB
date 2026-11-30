@@ -1,7 +1,7 @@
 {
   "synthetic": true,
-  "format": "mpkb-spec-scenarios-0.4-draft",
-  "note": "Semantic acceptance cases for future executable fixtures; synthetic; not production schema or test results",
+  "format": "mpkb-spec-scenarios-0.4.1-draft",
+  "note": "Semantic acceptance cases for future executable fixtures; synthetic; not production schema or executed test results",
   "cases": [
     {
       "id": "identity.same-name",
@@ -16,8 +16,9 @@
       "id": "content.shared",
       "given": "Two pack views use the same Mod base recipe with contextual resource coordinates.",
       "expect": [
-        "share body and base source where justified",
-        "independent mappings, evidence and applicability",
+        "share Content Block and base source where justified",
+        "distinct Effective Rows where mapping evidence or applicability differ",
+        "separate row identity and content hash",
         "no assumed semantic equivalence"
       ]
     },
@@ -99,14 +100,14 @@
       "given": "A proposal refers to a translated display name with multiple candidates.",
       "expect": [
         "explicit unresolved reference",
-        "not accepted into active snapshot"
+        "not accepted as confirmed effective knowledge"
       ]
     },
     {
       "id": "types.extension",
-      "given": "A registered synthetic extension type declares payload schema, references and index paths.",
+      "given": "A registered synthetic extension type provides payload schema and trusted local identity/relationship/rendering rules.",
       "expect": [
-        "core stores registered data without new storage system",
+        "core stores registered data without new storage system or general-purpose projection DSL",
         "unknown type read safely or report unsupported"
       ]
     },
@@ -116,6 +117,7 @@
       "expect": [
         "old protected result remains fixed",
         "new view recomputes or marks stale",
+        "dependent claim evidence rechecked",
         "no self-reference to future output View"
       ]
     },
@@ -183,8 +185,8 @@
       "id": "scope.cosmetic-change",
       "given": "Only language, graphics and key bindings change; declared knowledge rules do not.",
       "expect": [
-        "same knowledge profile",
-        "localization can change independently",
+        "same knowledge rule profile",
+        "localization can change document revision and name index independently",
         "no new profile solely for cosmetic settings"
       ]
     },
@@ -206,10 +208,10 @@
     },
     {
       "id": "governance.atomic",
-      "given": "A transaction creates one valid record and one record with an invalid required reference.",
+      "given": "One proposed Git import batch creates a valid record and a record with an invalid required reference.",
       "expect": [
-        "entire transaction rejected",
-        "source root unchanged",
+        "entire batch rejected",
+        "accepted Git head unchanged",
         "no partial acceptance"
       ]
     },
@@ -251,7 +253,7 @@
       "id": "publishing.pinned-session",
       "given": "A client opens release A; current switches to B before the next index fetch.",
       "expect": [
-        "client uses only A locators and snapshot",
+        "client uses only A locators and view within promised online window",
         "new client may see B",
         "retry or explicit restart rather than mixing releases"
       ]
@@ -261,8 +263,9 @@
       "given": "An expired website Release and old pack version are retired; the MC baseline is still a protected root and is used by a current pack.",
       "expect": [
         "pack history and MC retention separate",
-        "explicit retired status",
-        "baseline and protected dependencies remain reachable"
+        "explicit retired or unavailable status",
+        "baseline and protected online dependencies remain reachable",
+        "retained cold rollback bytes are independently recoverable"
       ]
     },
     {
@@ -276,11 +279,13 @@
     },
     {
       "id": "docs.capacity",
-      "given": "Generate complete effective short summaries for 1, 10 and 100 synthetic packs; include long shared text and navigation.",
+      "given": "Generate representative effective short summaries for synthetic packs; count Content, effective rows, all machine postings, name and relationship navigation, shared text and retained paths.",
       "expect": [
+        "M2 early 100k and 1M effective-row measurements",
+        "M5 1/10/100 pack load",
         "aggregate by topic and byte limits",
-        "count summary, navigation and data/index separately",
-        "measure retained new-old asset union and refuse over-budget deployment"
+        "count distinct content and per-view rows and actual posting/summary and HTML separately",
+        "measure retained old-new path union and refuse over-budget deployment"
       ]
     },
     {
@@ -321,11 +326,12 @@
     },
     {
       "id": "release.hash-dag",
-      "given": "A proposed page or View manifest refers to its own future hash or future Release hash.",
+      "given": "A proposed page or manifest requires its own future hash or future Release hash, while two ordinary HTML topics link to each other.",
       "expect": [
         "reject cyclic hash dependency",
-        "logical View/route IDs are computed before generated bytes",
-        "Release fixes physical manifest hash"
+        "preallocate doc_revision paths before HTML rendering",
+        "ordinary links between preallocated paths permitted",
+        "manifest records actual file hashes and Release fixes manifest"
       ]
     },
     {
@@ -341,7 +347,7 @@
       "id": "layers.mc-isolation",
       "given": "Same Mod ID in MC 1.12.2 and 1.16.5 has different mechanics.",
       "expect": [
-        "independent baseline snapshots",
+        "independent baseline views",
         "no implied cross-MC inheritance"
       ]
     },
@@ -349,9 +355,9 @@
       "id": "layers.shared-baseline",
       "given": "Two packs use the same MC and Mod general mechanism but differ in recipes.",
       "expect": [
-        "maintain common source binding once",
+        "maintain common source knowledge once",
         "different effective views",
-        "shared unchanged assets"
+        "shared unchanged content and assets"
       ]
     },
     {
@@ -369,15 +375,17 @@
       "expect": [
         "masked recipe excluded from positive index but diagnostic discoverable",
         "new view reevaluates base using current fixed source and evidence",
+        "removal of old mask alone not proof of restored game behavior",
         "no restore operation or parent chain"
       ]
     },
     {
       "id": "layers.override-mismatch",
-      "given": "A Mod update changes the target binding expected by an old override.",
+      "given": "A Mod update changes the resolved slot candidate or condition prestate expected by an old override.",
       "expect": [
         "conflict or needs review",
-        "no automatic application to new revision"
+        "no automatic application to new revision",
+        "even unchanged body requires recheck if relevant dependency or evidence changes"
       ]
     },
     {
@@ -443,7 +451,8 @@
       "given": "A script has an unresolved global recipe removal operation.",
       "expect": [
         "potential impact to related whole recipe domain",
-        "unresolved baseline not confirmed"
+        "unresolved baseline not confirmed",
+        "incomplete report cannot retract prior auto-generated outputs by omission"
       ]
     },
     {
@@ -474,8 +483,9 @@
       "id": "analysis.member-change",
       "given": "Same recipe refers to OreDictionary or Tag, but target set members change.",
       "expect": [
-        "same recipe Content when definition unchanged",
-        "effective relation index and relevant derived facts update"
+        "same content hash when recipe definition unchanged",
+        "effective membership relation and recipe match resolution updated",
+        "dependent effective rows and calculations revalidated"
       ]
     },
     {
@@ -498,9 +508,10 @@
       "id": "retention.pack-current",
       "given": "A pack switches from release 1 to 2.",
       "expect": [
-        "current catalog names release 2",
+        "current local catalog names release 2",
         "release 1 explicit retired/unsupported by default",
-        "new architecture rollback window distinct"
+        "fixed knowledge revision and configured online session window distinct",
+        "rollback may use verified cold archive outside promised online retention"
       ]
     },
     {
@@ -594,7 +605,8 @@
       "given": "A valid Wiki link is attached to an energy claim but no relevant source passage was checked.",
       "expect": [
         "resource accepted as link if policy permits",
-        "not verified evidence of claim"
+        "not verified evidence of claim",
+        "checked evidence must bind exact proposition value and observation scope"
       ]
     },
     {
@@ -686,16 +698,17 @@
       "id": "interop.directory-refresh",
       "given": "One peer adds a pack and a second peer times out during directory refresh.",
       "expect": [
-        "update direct peer route only",
+        "update only route information for direct peer",
         "stale status for failed source",
-        "local Release remains unchanged"
+        "local Release remains unchanged",
+        "before writing use current asset set under shared publish lock"
       ]
     },
     {
       "id": "interop.nonrecursive",
       "given": "A trusted peer advertises its own peers and aggregated remote entries.",
       "expect": [
-        "consume only its local entries",
+        "fetch only the configured peer local_catalog",
         "bounded discovery",
         "no transitive automatic trust"
       ]
@@ -713,8 +726,9 @@
       "id": "index.target-row",
       "given": "Index points at valid block hash but wrong row with identical payload and different effective context.",
       "expect": [
-        "validate row identity/slot and manifest",
-        "reject mismatched hit"
+        "validate row identity and expanded row_hash plus content locator/hash and manifest",
+        "reject mismatched hit",
+        "search itself does not fetch all detail rows"
       ]
     },
     {
@@ -731,8 +745,9 @@
       "given": "Tag definition changes in pack while recipe body stays identical.",
       "expect": [
         "target membership drives input/output relations",
-        "unresolved matching flagged",
-        "shared body does not imply identical effective index"
+        "resource-to-collection and collection-to-recipe postings may be joined within budget",
+        "deduplicate by effective row key",
+        "unresolved matching flagged"
       ]
     },
     {
@@ -756,8 +771,9 @@
       "id": "docs.group-pagination",
       "given": "One output has more production routes than fit a page.",
       "expect": [
-        "visible page ranges and fixed group navigation",
+        "visible page ranges and fixed doc_revision group navigation",
         "all indexed routes discoverable",
+        "ordinary previous/next links do not require circular file hashes",
         "no implication of complete game coverage"
       ]
     },
@@ -765,24 +781,26 @@
       "id": "docs.context-adjacent",
       "given": "HTML extract contains one article but omits global header.",
       "expect": [
-        "critical pack/condition/applicability visible adjacent to conclusion",
+        "critical source, pack, MC, condition, revision and applicability visible adjacent to conclusion",
+        "page offers link to current pack",
         "base only link not presented as effective fact"
       ]
     },
     {
       "id": "docs.hash-reuse",
-      "given": "One domain changes while unrelated effective summaries remain byte-identical.",
+      "given": "One pack changes while an unrelated pack view and shared baseline remain byte-identical.",
       "expect": [
-        "reuse unchanged hashed assets where possible",
+        "reuse unchanged fixed document revisions and hashed JSON assets where possible",
+        "changed pack may receive entirely new doc_revision paths",
         "no global Release ID embedded in body",
-        "measure group-page churn"
+        "measure changed pack path churn and retained union"
       ]
     },
     {
       "id": "docs.projection-consistency",
       "given": "HTML and machine index are generated from identical fixed effective View.",
       "expect": [
-        "same selection, state, conditions and evidence",
+        "same selection, state, conditions, roles, probability and evidence in HTML, index summary and expanded row/content",
         "detect divergent rendered values"
       ]
     },
@@ -799,7 +817,242 @@
       "given": "A new build fits one node alone but combined old/new protected files exceed its capacity.",
       "expect": [
         "stop or replan before switching current",
-        "old protected release intact"
+        "old assets promised online stay intact",
+        "only verified cold rollback may be excluded when no online promise requires it"
+      ]
+    },
+    {
+      "id": "layers.condition-split",
+      "given": "A base machine property is 80 FE/t in declared closed modes normal and fast; an explicit pack override changes fast to 120 with matching prestate.",
+      "expect": [
+        "normal=80, fast=120",
+        "independent effective condition cells",
+        "shuffling input yields same result",
+        "no unconditional 120"
+      ]
+    },
+    {
+      "id": "layers.condition-unknown",
+      "given": "A base condition and a partial override overlap but the full condition domain is unknown or expansion exceeds budget.",
+      "expect": [
+        "do not invent complement conditions",
+        "diagnose unknown/conflict",
+        "no automatic more-specific-wins"
+      ]
+    },
+    {
+      "id": "layers.condition-mask",
+      "given": "In a closed mode domain, a mask targets only fast, with matching fast prestate; a batch override of both cells then has a mismatched normal prestate.",
+      "expect": [
+        "normal remains available after fast mask",
+        "mismatched multi-cell proposal rejected or explicitly regenerated",
+        "no silent partial application"
+      ]
+    },
+    {
+      "id": "identity.recipe-no-native-id",
+      "given": "Two legacy machine recipes lack a reliable native ID; ingredient values and file order change between analyses.",
+      "expect": [
+        "use a trustworthy adapter source key only if established",
+        "otherwise keep independent candidates and impact",
+        "no cross-version match from row order or body hash"
+      ]
+    },
+    {
+      "id": "evidence.value-changed",
+      "given": "Knowledge ID remains the same but energy value changes from 80 to 120 FE/t; evidence still refers to the old claim fingerprint.",
+      "expect": [
+        "old evidence does not support 120",
+        "require matching new claim evidence",
+        "same logical ID does not imply verification"
+      ]
+    },
+    {
+      "id": "evidence.scope-reuse",
+      "given": "Runtime evidence supports 80 FE/t only for normal mode; the same content is reused for fast mode.",
+      "expect": [
+        "original observation scope preserved",
+        "fast not confirmed by same body or ID",
+        "valid condition narrowing requires proof"
+      ]
+    },
+    {
+      "id": "evidence.conflicting-support",
+      "given": "Two applicable pieces of evidence support and refute the same concrete proposition in the same target conditions.",
+      "expect": [
+        "retain competing evidence and diagnose conflict",
+        "no winner merely by status or recency"
+      ]
+    },
+    {
+      "id": "analysis.reconcile-full",
+      "given": "One approved producer/domain previously emits A B C; a new full complete report on current inputs emits A B.",
+      "expect": [
+        "propose withdrawal of producer-owned C contribution",
+        "preserve other sources",
+        "does not prove actual game C absent",
+        "rerun idempotent",
+        "full batch split into pages is complete only after all declared pages verify"
+      ]
+    },
+    {
+      "id": "analysis.reconcile-partial",
+      "given": "A newer input has a partial or failed report with A or an empty set.",
+      "expect": [
+        "no omission-based deletion",
+        "prior affected output becomes stale or unknown where warranted",
+        "no claim that no recipes exist"
+      ]
+    },
+    {
+      "id": "analysis.reconcile-incremental",
+      "given": "An incremental report changes A but omits prior B C; another report claims full with an old input fingerprint.",
+      "expect": [
+        "B C not removed by incremental omission",
+        "reject or revalidate stale input before reconciliation"
+      ]
+    },
+    {
+      "id": "analysis.reconcile-owned",
+      "given": "Artifact and analyzer version change; a full current report omits an auto record with independent manual support and tries to manage another producer's records.",
+      "expect": [
+        "stable management batch matches prior artifact version",
+        "only owned auto contribution retractable",
+        "manual and other producer contributions preserved",
+        "unapproved ownership rejected"
+      ]
+    },
+    {
+      "id": "analysis.reconcile-mask",
+      "given": "Old full analysis emitted a mask; a new incomplete report cannot establish if the recipe is still removed.",
+      "expect": [
+        "old mask not silently treated as current confirmed deletion",
+        "relevant unknown impact visible",
+        "no unconditional base restoration"
+      ]
+    },
+    {
+      "id": "analysis.net-script",
+      "given": "Supported ordered script operations add a recipe, replace it twice and remove another; a separate script has unresolved order.",
+      "expect": [
+        "emit final net operations against fixed base",
+        "no chained runtime execution in compiler",
+        "unknown order yields potential impact"
+      ]
+    },
+    {
+      "id": "query.search-detail-budget",
+      "given": "20 search hits refer to 20 distinct 384 KiB detail blocks.",
+      "expect": [
+        "search returns compact summaries and locators without fetching all 20 blocks",
+        "get fetches selected row/content under separate budget",
+        "report cold search and get bytes separately"
+      ]
+    },
+    {
+      "id": "query.cursor-progress",
+      "given": "A large posting or merged set query reaches a request budget partway through a page and a detail exceeds its own hard budget.",
+      "expect": [
+        "resume from first unconsumed position without skipping or duplicate emission",
+        "explicit limit or smaller detail page if no progress possible",
+        "no infinite identical empty cursor"
+      ]
+    },
+    {
+      "id": "index.collection-fanout",
+      "given": "200 ingredients in a tag match 1000 recipes; some recipes also reference an overlapping tag or direct item.",
+      "expect": [
+        "store bounded membership and recipe postings instead of mandatory full product",
+        "deduplicate matched effective rows",
+        "unknown predicates and incomplete fanout explicitly diagnosed",
+        "measure actual posting counts",
+        "retain distinct matching roles and alternatives when deduplicating row"
+      ]
+    },
+    {
+      "id": "index.recipe-roles",
+      "given": "A recipe has a consumed input, catalyst, tool, deterministic output and 10 percent byproduct.",
+      "expect": [
+        "show role, quantity and probability in search/get/HTML",
+        "no catalyst counted as consumed",
+        "chance output not guaranteed"
+      ]
+    },
+    {
+      "id": "docs.revision-freshness",
+      "given": "Two published views of the same pack game version disagree after a knowledge correction; a reader opens an old fixed page from search.",
+      "expect": [
+        "old page clearly names fixed doc_revision and source",
+        "link to current pack available",
+        "current route and sitemap advertise current view",
+        "no rewrite of old fixed fact"
+      ]
+    },
+    {
+      "id": "docs.navigation-budget",
+      "given": "30k resources have 3 distinct name entries each, plus relation and category navigation.",
+      "expect": [
+        "count actual name and relationship entries and byte-limited pages",
+        "90k name entries at 200 per page need at least 450 pages before other navigation",
+        "high-frequency links avoid needless category hops"
+      ]
+    },
+    {
+      "id": "interop.origin-allowlist",
+      "given": "A selected peer lists data and docs on configured separate origins and an unapproved origin in a manifest.",
+      "expect": [
+        "read only explicitly allowed origins and root paths",
+        "reject unapproved redirect or origin",
+        "credentials omitted",
+        "site link does not grant SDK trust"
+      ]
+    },
+    {
+      "id": "interop.aggregate-budget",
+      "given": "Local catalog has 100 packs and ten peers each offer 100 local packs; another directory exceeds configured byte budget.",
+      "expect": [
+        "aggregate may have 1100 local and remote entries",
+        "enforce direct-peer and row/byte/time budget",
+        "explicit pagination or incomplete source status",
+        "local build offline unaffected"
+      ]
+    },
+    {
+      "id": "publishing.directory-race",
+      "given": "A directory refresh stages old Release A web assets while knowledge publication switches to B.",
+      "expect": [
+        "serial write boundary includes refresh and publish",
+        "reread actual current under lock",
+        "rebase directory-only update or reject",
+        "B current and B assets not overwritten"
+      ]
+    },
+    {
+      "id": "publishing.local-cors",
+      "given": "Browser cannot fetch a required local data node due to CORS while an optional peer also lacks CORS.",
+      "expect": [
+        "local required asset causes deployment verification failure",
+        "peer may fall back to navigation",
+        "no dynamic proxy needed"
+      ]
+    },
+    {
+      "id": "publishing.cold-rollback",
+      "given": "Previous Release no longer has an online promise and is saved in verified cold archive; current is online.",
+      "expect": [
+        "restore and validate previous fixed paths before switching current",
+        "online promise never shortened silently",
+        "cannot roll back to missing bytes"
+      ]
+    },
+    {
+      "id": "build.partition-equivalence",
+      "given": "Build fixed code and knowledge commits by baseline, pack, and node using the same global plan; compare with monolithic build.",
+      "expect": [
+        "same logical effective projection and fixed-layout assets",
+        "verify complete final closure before publication",
+        "no requirement to load entire corpus at once",
+        "record peak disk and memory"
       ]
     }
   ]
