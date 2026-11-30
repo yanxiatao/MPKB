@@ -15,7 +15,7 @@ from .source import commit_id,git,safe_path
 from protocol.strict import loads
 import re
 
-RULES="mpkb-m2/2"
+RULES="mpkb-m2/2.1"
 KINDS=("identity","name","recipe_input","recipe_output","diagnostic_input","diagnostic_output","membership","subject","external_resource")
 
 def refkey(r):

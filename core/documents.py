@@ -91,20 +91,23 @@ def navigation(store,doc,view,entries):
     # to the same fixed summary anchors; no separate per-alias body files.
     root=doc["root"];nav=[]
     for kind,values in sorted(entries.items()):
-        chunks=[];part=[];size=0
+        # Measure actual relative HTML links, not absolute destination URLs.
+        # Page-local bounds cover both LLM-visible bytes and HTML overhead.
+        chunks=[];part=[];size=0;visible=0
+        prototype=root+"/nav/"+kind+"/00000.html"
         for label,dest in sorted(set(values)):
-            n=len(label.encode())+len(dest.encode())+90
-            if part and (size+n>24*1024 or len(part)>=160):
-                chunks.append(part);part=[];size=0
-            part.append((label,dest));size+=n
+            dest,anchor=dest.split("#",1)
+            entry="<li>"+link(prototype,dest,label,anchor)+"</li>"
+            n=len(entry.encode());v=len(label.encode())
+            if n>48*1024 or v>24*1024:fail("single navigation entry exceeds budget")
+            if part and (size+n>48*1024 or visible+v>24*1024 or len(part)>=200):
+                chunks.append(part);part=[];size=0;visible=0
+            part.append((label,entry));size+=n;visible+=v
         if part:chunks.append(part)
         for i,chunk in enumerate(chunks):
             path=root+"/nav/"+kind+"/"+str(i).zfill(5)+".html"
             body="<h1>"+esc(kind)+"</h1><p>"+esc(doc["context"])+"</p><p>"+link(path,doc["index"],"固定导航")+"</p><ul>"
-            for label,dest in chunk:
-                dest,anchor=dest.split("#",1)
-                body+="<li>"+link(path,dest,label,anchor)+"</li>"
-            body+="</ul>"
+            body+="".join(entry for label,entry in chunk)+"</ul>"
             raw=page(kind,body)
             if len(raw)>96*1024:fail("navigation HTML budget")
             store.put(path,raw,"docs")

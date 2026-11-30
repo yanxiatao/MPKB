@@ -25,7 +25,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory public-knowledge
 - Content Block：规范化 type/type_version/payload 与 content_hash。
 - Row Block：有效语义（命题、scope、cell、状态、资源解析、证据、目标等）、content_hash、row_hash、直接内容定位。row_hash = digest("effective-row", {semantic,content_hash})，不含物理 locator。
 - Index v2：规范化完整键的 JCS SHA-256 有序范围路由，比较完整键；小 posting 共享页，大 posting 有界目录及叶页；页内行、摘要字段、块定位、文档路径和匹配角色字典去重，命中使用整数引用。search 摘要、角色及固定详情定位，get 校验行与内容及其属于固定 View 的身份索引命中。
-- HTML：按主题聚合，预分配 doc_revision 路径，正文/导航双向普通链接；名称/别名/关系链接到同一锚点。固定页面标注修订及当前入口，不依赖 JS。过长文章显式拒绝，请拆源文档。
+- HTML：按主题聚合，预分配 doc_revision 路径，正文/导航双向普通链接；名称/别名/关系链接到同一锚点。固定页面标注修订及当前入口，不依赖 JS。过长文章显式拒绝，请拆源文档。导航按真实相对链接 HTML 字节（48 KiB 目标）、可见名称字节（24 KiB 目标）和 200 项上限分组，不按完整绝对路径虚增分页；同一固定知识正文及锚点不复制。
 - Release 的资产树固定全部必要文件；verify 校验哈希和 JSON 强 locator 闭包。
 
 当前支持精确名称/别名/ID、完整类型化资源键、slot、输入/输出、主体、资源及集合成员；名称规范化为 ASCII trim/lower，非 ASCII 原文精确匹配。集合自动 join 仅对明确无条件的 exact membership，未知/条件/超限关系不冒充完整；分组继续读，未实现通用多路全局排序游标。有效候选状态、覆盖和本次检索完整性分开；没有证明游戏不存在的自动 confirmed_absent。

@@ -113,6 +113,23 @@ class M2Tests(unittest.TestCase):
         c=refresh(root,peers,allow_loopback=True)
         self.assertTrue(c["incomplete"]);self.assertEqual(len(c["packs"]),1)
         verify(root)
+    def test_navigation_uses_actual_relative_link_bytes(self):
+        from core.documents import navigation
+        from core.storage import Store
+        store=Store(self.base/"nav-packing")
+        root="docs/pack-test/"+("a"*64)
+        doc={"root":root,"index":root+"/index.html","current":"views-current/pack-test/index.html","context":"Synthetic context"}
+        # 600 links with full revision prefixes, but short relative hrefs.
+        entries={"name":[("item-"+str(i).zfill(5),root+"/summary/00001.html#r-"+format(i,"064x")) for i in range(600)]}
+        navigation(store,doc,{"unknown_domains":[]},entries)
+        paths=[p for p in store.assets if "/nav/name/" in p]
+        self.assertEqual(len(paths),3)
+        for path in paths:
+            html=(store.root/path).read_text()
+            self.assertEqual(html.count("<li>"),200)
+            self.assertIn("../../summary/00001.html#r-",html)
+            self.assertLessEqual(len(html.encode()),96*1024)
+
     def test_html_links_and_escaping(self):
         r,assets=verify(self.stage_a)
         v=next(v for v in r["views"] if v["kind"]=="pack")
