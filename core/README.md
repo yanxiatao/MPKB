@@ -23,3 +23,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory public-knowledge
 ## 物理重构测试结果
 
 [实测报告](../research/performance-object-index.md)：10k gate、十包及单包100k 均运行成功；单包耗时与 RSS 达标，索引体积和十包构建耗时仍需优化。独立语义对账和结构化摘要确定性修复已通过 CI；未完成全源流式化及真实规模验收。
+
+## 紧凑索引后续优化
+
+[第二轮实测及同机对照](../research/performance-compact-index.md)。实现局部 shape/string 字典、无损紧凑哈希/文档页号、聚合 HTML、阶段计时和有界内容哈希缓存。完整源编译与真实负载仍待验收；未合入 main。
