@@ -174,7 +174,7 @@ def unresolved(ref):
 def write_summary_map(store,items,targets,documents):
     """References are [fixed hash bucket, offset within that bucket], never global IDs."""
     refs={};buckets={}
-    for bucket,rows in groupby(items,key=lambda x:x["row_hash"][7:9]):
+    for bucket,rows in groupby(items,key=lambda x:x["row_hash"][7:8]):
         pages=[];part=[];size=512;offset=0
         def emit(chunk):
             nonlocal offset
@@ -227,20 +227,26 @@ def relation_pages(store,values):
         {"format":"mpkb-adjacency-directory/1","children":pages},"index",INDEX_HARD)
     return [count,root]
 
-def radix(store,db,root,prefix=""):
-    # Recursive fixed prefix, with exact sizes measured in the disk workspace.
-    # Leaf allocation bounded by the measured encoded bytes.
+def radix(store,db,root,code=0,depth=0):
+    # Four-way bit-prefix radix avoids the 16x leaf fragmentation observed
+    # in the first benchmark. Route ranges use the original full hash.
+    bits=256-2*depth
+    lower=format(code<<bits,"064x")
+    upper=format((code+1)<<bits,"064x") if (code+1)<<bits < 2**256 else "g"
     where="root=? AND h>=? AND h<?"
-    args=(root,prefix,prefix+"g")
+    args=(root,lower,upper)
     count,n=db.execute("SELECT count(*),coalesce(sum(length(k)+length(v)+5),0) FROM entries WHERE "+where,args).fetchone()
-    if n<=INDEX_TARGET-256 or count<=1 or len(prefix)==64:
+    if n<=128*1024-256 or count<=1 or depth==128:
         entries=[[json.loads(k),json.loads(v)] for k,v in db.execute("SELECT k,v FROM entries WHERE "+where+" ORDER BY h,k",args)]
         return store.block("index/"+root,{"format":"mpkb-object-leaf/1","kind":root,"entries":entries},"index",INDEX_HARD)
     children={}
-    for ch in "0123456789abcdef":
-        if db.execute("SELECT 1 FROM entries WHERE root=? AND h>=? AND h<? LIMIT 1",(root,prefix+ch,prefix+ch+"g")).fetchone():
-            children[ch]=radix(store,db,root,prefix+ch)
-    return store.block("index/"+root,{"format":"mpkb-object-directory/1","kind":root,"depth":len(prefix),"children":children},"index",INDEX_HARD)
+    for ch in range(4):
+        child=code*4+ch;shift=bits-2
+        lo=format(child<<shift,"064x")
+        hi=format((child+1)<<shift,"064x") if (child+1)<<shift < 2**256 else "g"
+        if db.execute("SELECT 1 FROM entries WHERE root=? AND h>=? AND h<? LIMIT 1",(root,lo,hi)).fetchone():
+            children[str(ch)]=radix(store,db,root,child,depth+1)
+    return store.block("index/"+root,{"format":"mpkb-object-directory/1","kind":root,"depth":depth,"children":children},"index",INDEX_HARD)
 
 class ObjectDocs:
     """Aggregate many object anchors per file; link to one primary knowledge article."""
@@ -308,7 +314,7 @@ def build_indexes(store,w,refs,doc,view):
                             docs_part.append(entry);docs_bytes+=b
                             yield [*refs[rh],matches]
                     rel=relation_pages(store,values());directions[d]=rel;nhits+=rel[0]
-                    if not doc_links and docs_bytes<=2048 and len(docs_part)<=8:
+                    if not doc_links and docs_bytes<=12*1024 and len(docs_part)<=64 and sum(len(x.encode()) for x in sections)+docs_bytes<=20*1024:
                         sections.append("<h3>"+esc(d)+"</h3><ul>"+"".join(docs_part)+"</ul>")
                     else:
                         flush_docs()

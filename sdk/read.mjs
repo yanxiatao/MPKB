@@ -159,8 +159,8 @@ class Session{
     if(!["object","identity","name"].includes(kind))fail("unknown index","invalid_request");
     const root=this.manifest.indexes[kind];if(!root)fail("missing index");
     checkTree(k);
-    let loc=root;const h=(await hash(enc.encode(canonicalize(k)))).slice(7);
-    for(let depth=0;depth<=64;depth++){
+    let loc=root;const h=Array.from((await hash(enc.encode(canonicalize(k)))).slice(7),c=>parseInt(c,16).toString(4).padStart(2,"0")).join("");
+    for(let depth=0;depth<=128;depth++){
       const page=await this.client.asset(loc,b,this);
       if(page.kind!==kind)fail("index kind mismatch");
       if(page.format==="mpkb-object-leaf/1"){
@@ -169,7 +169,7 @@ class Session{
         return entry?entry[1]:null
       }
       format(page,"mpkb-object-directory/1");
-      if(page.depth!==depth||!page.children||Object.keys(page.children).some(x=>!/^[0-9a-f]$/.test(x)))fail("index directory");
+      if(page.depth!==depth||!page.children||Object.keys(page.children).some(x=>!/^[0-3]$/.test(x)))fail("index directory");
       loc=page.children[h[depth]];if(!loc)return null
     }
     fail("index depth limit")
@@ -177,10 +177,10 @@ class Session{
   async summaryHit(ref,b){
     if(!Array.isArray(ref)||ref.length!==3)fail("invalid summary reference");
     const [bucket,offset,matches]=ref;
-    if(!Number.isSafeInteger(bucket)||bucket<0||bucket>255||!Number.isSafeInteger(offset)||offset<0||!Array.isArray(matches))fail("invalid summary reference");
+    if(!Number.isSafeInteger(bucket)||bucket<0||bucket>15||!Number.isSafeInteger(offset)||offset<0||!Array.isArray(matches))fail("invalid summary reference");
     // These parsed blocks live only for one bounded operation.
     b.summaryMap??=format(await this.client.asset(this.manifest.summary_map,b,this),"mpkb-summary-map/1");
-    const pages=b.summaryMap.buckets[bucket.toString(16).padStart(2,"0")];
+    const pages=b.summaryMap.buckets[bucket.toString(16)];
     if(!Array.isArray(pages))fail("missing summary bucket");
     let row=offset;
     for(const p of pages){
@@ -197,7 +197,7 @@ class Session{
         b.summaryPages.set(p.locator.hash,block)
       }
       const hit=unpack(block,[row,0]);hit.matches=matches;
-      if(hit.row_hash.slice(7,9)!==bucket.toString(16).padStart(2,"0"))fail("summary bucket mismatch");
+      if(hit.row_hash.slice(7,8)!==bucket.toString(16))fail("summary bucket mismatch");
       return hit
     }
     fail("summary offset outside bucket")

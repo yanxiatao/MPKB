@@ -76,8 +76,11 @@ def run(total,rows_per_pack,probe=False):
                 print(json.dumps({"progress_rows":count,"packs":pack,"seconds":round(time.perf_counter()-start,3)}),flush=True)
         # Actual union of blocks across views sharing one writer. Exclude
         # probe-only release and entrance assets, as in prior benchmarks.
-        breakdown=Counter()
+        breakdown=Counter();path_breakdown=Counter();size_breakdown=Counter()
         for path,loc in store.assets.items():
+            parts=path.split("/")
+            group="/".join(parts[:2]) if parts[0]!="docs" else "docs/"+(parts[3] if len(parts)>4 else "entry")
+            path_breakdown[group]+=1;size_breakdown[group]+=loc["bytes"]
             roles[loc["node"]]+=loc["bytes"];files[loc["node"]]+=1
             if path.startswith("data/content/"):breakdown["content"]+=loc["bytes"]
             elif path.startswith("data/rows/"):breakdown["effective_rows"]+=loc["bytes"]
@@ -91,6 +94,7 @@ def run(total,rows_per_pack,probe=False):
     return {"mode":"physical-stage shared-store benchmark","rows":count,"packs":pack,"rows_per_pack":rows_per_pack,
         "unique_content":unique_content,"reused_content_rows":count-unique_content,
         "unique_paths":unique_paths,"bytes_by_role":dict(roles),"files_by_role":dict(files),"breakdown_bytes":dict(breakdown),"total_bytes":sum(roles.values()),
+        "path_breakdown":dict(path_breakdown),"size_breakdown":dict(size_breakdown),
         "posting_counts":dict(postings),"index_key_counts":dict(keys),"max_new_bytes_per_view":max_partition,
         "peak_rss_kib_linux":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,"wall_seconds":round(elapsed,3),
         "query_first_partition":query,"query_probe_seconds":round(probe_seconds,3),
