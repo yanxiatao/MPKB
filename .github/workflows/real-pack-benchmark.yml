@@ -1,0 +1,53 @@
+name: MPKB real repository pack performance
+on:
+  workflow_dispatch:
+  push:
+    branches: [m2-real-packs]
+    paths:
+      - 'tools/benchmark_real_packs.py'
+      - 'tools/real_pack_literals.mjs'
+      - '.github/workflows/real-pack-benchmark.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mpkb-real-packs-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  repository-packs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r protocol/requirements.txt
+      - run: npm install --no-audit --no-fund
+      - run: npm install --no-save --package-lock=false --no-audit --no-fund acorn@8.15.0
+      - name: Fetch fixed public repositories, no upstream code execution
+        run: |
+          set -eu
+          fetch_pack() {
+            dir="$RUNNER_TEMP/$1"
+            git init -q "$dir"
+            git -C "$dir" remote add origin "https://github.com/$2.git"
+            git -C "$dir" fetch --depth=1 --no-tags origin "$3"
+            git -C "$dir" -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
+            test "$(git -C "$dir" rev-parse HEAD)" = "$3"
+          }
+          fetch_pack e6e EnigmaticaModpacks/Enigmatica6 edf25e0f50ce6b8ff052f7d10ff3c748bb90eafe
+          fetch_pack atm9 AllTheMods/ATM-9 255ca23b91cebbb57130074e0bf7b86c266ac2a6
+          fetch_pack gtnh GTNewHorizons/GT-New-Horizons-Modpack 488755505ed08eb7a48e2c6f90a4b0cb286fa867
+      - name: Build original Rspress site
+        run: npm run site:build
+      - name: Extract real declarations, build and verify three packs
+        run: |
+          python -m tools.benchmark_real_packs --e6e "$RUNNER_TEMP/e6e" --atm9 "$RUNNER_TEMP/atm9" --gtnh "$RUNNER_TEMP/gtnh" --frontend doc_build --full-source --output real-packs.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-packs-metrics-only
+          path: real-packs.json
