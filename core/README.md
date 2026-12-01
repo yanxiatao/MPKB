@@ -49,3 +49,5 @@ GTNH 全量后的数据压缩：Content/2、Rows/3 使用无损块内字典、�
 见 [INCREMENTAL](../specs/INCREMENTAL.md)。7c3bb22 GTNH 全量26.60分钟、958.54MB、9280文件。I2 首批保留现物理格式，后续直接替换不利于增量的契约。日常仅10k，不自动双全量。
 
 I2 第一版：`python -m core build --repo demo-knowledge --commit "$COMMIT" --output stage-new --cache .mpkb-cache`。cache 目录必须为当前用户私有，不从外部下载；可删除重建，默认上限2 GiB（记录DB/Work各半，预算用尽停止新缓存）。记录级缓存不跳过全局约束；View 合成缓存键绑定实际候选及环境/影响，重用 Work 数据库副本。全局正文计划、物理写出、完整发布验证仍执行。非槽级、非跨版本投影复用。CLI stdout 仍为 current，stderr 输出缓存统计。
+
+`incremental.yml` 首次 push 仅1000真实配方，手动可选10000；固定 GTNH 2.8.0 导出加人工同版本1%修改，比较冷缓存、原样热构建、增量编辑、无缓存冷编辑，独立验证且 Release/资产逐项相同。统计旧新路径并集、缓存命中和阶段时间；不是两个真实整合包版本的验证，不自动运行190k。

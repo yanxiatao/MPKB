@@ -1,9 +1,9 @@
 """M2 static build; no network or mutation of published roots."""
 from pathlib import Path
 from protocol.strict import canonical,digest,sha256,fail
-from .source import open_source
+from .source import open_source,ValidatedSource
 from .effective import compile_view,prepare_view
-from .cache import view_key
+from .cache import view_key,disjoint_cache
 from .storage import Store,ContentWriter,write_rows,wire
 from .documents import documents
 from .adjacency import Work, workspace, logical_view, write_summary_map, build_indexes
@@ -59,12 +59,14 @@ def write_view(store,writer,meta,instance,w,*,timings=None,content_ready=False):
 def build(repo,commit,output,*,instance=None,manifest="knowledge/manifest.json",selected=None,source=None,plans=None,provenance=None,timings=None,cache=None):
     # Real builds consume validated disk-backed batches. Each context is
     # disposed even when validation, composition or writing fails.
+    if cache is not None:disjoint_cache(cache.root,output,repo,manifest)
     if source is None:
         begin=perf_counter()
         with open_source(repo,commit,manifest,cache=cache) as (s,p,prov):
             add_timing(timings,"source_validation",perf_counter()-begin)
             return build(repo,commit,output,instance=instance,selected=selected,source=s,
                          plans=p,provenance=prov,timings=timings,cache=cache)
+    if cache is not None and not isinstance(source,ValidatedSource):fail("cache requires validated fixed source")
     provenance={**provenance,"view_plans":[p["id"] for p in plans]}
     instance=instance or source["catalog"]["instance_id"]
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}",instance):fail("invalid instance ID")

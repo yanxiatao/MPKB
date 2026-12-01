@@ -140,10 +140,12 @@ class BuildCache:
             # SQLite file is a private trusted compiler-produced snapshot.
             # Verify structure before handing it to Work; never attach to a
             # source-provided or downloaded database.
-            with sqlite3.connect(dest) as c:
+            c=sqlite3.connect(dest)
+            try:
                 if c.execute("PRAGMA quick_check").fetchone()!=("ok",):raise ValueError("cache SQLite integrity")
                 names={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 if names!={"content","rows","events","entries","object_docs"}:raise ValueError("cache table layout")
+            finally:c.close()
             self.stats["view_hits"]+=1
             return envelope["meta"]
         except (OSError,ValueError,KeyError,TypeError,sqlite3.DatabaseError):
