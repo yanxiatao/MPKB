@@ -245,4 +245,39 @@ class M2Tests(unittest.TestCase):
                 self.assertIn(dest,assets)
                 if u.fragment:self.assertIn('id="'+u.fragment+'"',(self.stage_a/dest).read_text())
 
+    def test_publish_and_snapshot_recheck_copied_bytes(self):
+        from unittest.mock import patch
+        from core import publish as publish_module
+        import importlib
+        p=importlib.import_module("core.publish")
+        from core.retention import prepare_pages
+        root=self.base/"copy-integrity-public";archive=self.base/"copy-integrity-archive"
+        original=p.atomic
+        def corrupt_public(dest,path,raw):
+            original(dest,path,raw)
+            if Path(dest)==root and path.startswith("data/content/"):
+                q=root/path;value=q.read_bytes()
+                q.write_bytes(bytes([value[0]^1])+value[1:])
+        with patch.object(p,"atomic",side_effect=corrupt_public):
+            with self.assertRaises(ProtocolError):publish(self.stage_a,root,archive)
+        self.assertIsNone(pointer(root))
+        # An existing corrupt immutable asset must not be silently overwritten.
+        with self.assertRaises(ProtocolError):publish(self.stage_a,root,archive)
+        import shutil
+        shutil.rmtree(root)
+        a=publish(self.stage_a,root,archive)
+        verify(root,a)
+        target=self.base/"copy-integrity-upload"
+        original_write=Path.write_bytes
+        def corrupt_snapshot(path,raw):
+            if ".mpkb-upload-" in str(path) and "/data/content/" in path.as_posix():
+                raw=bytes([raw[0]^1])+raw[1:]
+            return original_write(path,raw)
+        with patch.object(Path,"write_bytes",corrupt_snapshot):
+            with self.assertRaises(ProtocolError):prepare_pages(root,archive,target,online_releases=1)
+        self.assertFalse(target.exists())
+        self.assertEqual(pointer(root),a)
+        prepare_pages(root,archive,target,online_releases=1)
+        verify(target,a)
+
 if __name__=="__main__":unittest.main()

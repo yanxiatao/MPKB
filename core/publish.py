@@ -15,18 +15,27 @@ from .source import safe_path
 from .documents import page,esc,link
 from .storage import norm_name
 
+def managed_path(root,path):
+    p=Path(root)
+    if p.is_symlink():fail("symlink managed root")
+    for part in safe_path(path).split("/"):
+        p=p/part
+        if p.is_symlink():fail("symlink managed path: "+path)
+    return p
+
 def checked(root,loc):
     if not isinstance(loc,dict) or set(loc)!={"node","path","hash","bytes"} or loc["node"] not in ("web","data","index","docs"):
         fail("invalid asset locator")
     path=safe_path(loc["path"])
-    p=Path(root)/path
-    if p.is_symlink() or not p.is_file() or p.stat().st_size!=loc["bytes"] or loc["bytes"]>16*1024*1024:
+    p=managed_path(root,path)
+    size=loc["bytes"]
+    if type(size) is not int or not 0<size<=16*1024*1024 or not p.is_file() or p.stat().st_size!=size:
         fail("missing or oversized asset: "+path)
     raw=p.read_bytes()
-    if sha256(raw)!=loc["hash"]:fail("asset integrity: "+path)
+    if len(raw)!=size or sha256(raw)!=loc["hash"]:fail("asset integrity: "+path)
     return raw
 
-def asset_closure(root,locator):
+def asset_closure(root,locator,*,check_assets=True):
     result={};visited=set()
     def walk(loc,depth):
         if depth>12 or len(visited)>1000000:fail("asset manifest budget")
@@ -38,7 +47,8 @@ def asset_closure(root,locator):
         if value["format"]=="mpkb-assets/1":
             for asset in value["assets"]:
                 if asset["path"] in result and result[asset["path"]]!=asset:fail("conflicting asset")
-                checked(root,asset);result[asset["path"]]=asset
+                if check_assets:checked(root,asset)
+                result[asset["path"]]=asset
         elif value["format"]=="mpkb-asset-directory/1":
             for child in value["children"]:walk(child["locator"],depth+1)
         else:fail("invalid asset directory")
@@ -51,7 +61,8 @@ def verify(root,current=None,*,semantic=True):
     if current["format"]!="mpkb-current/1" or current["release_id"]!=current["release"]["hash"]:fail("invalid current")
     release=loads(checked(root,current["release"]))
     if release["format"]!="mpkb-release/1" or release["instance_id"]!=current["instance_id"]:fail("invalid release")
-    closure=asset_closure(root,release["assets"])
+    closure=asset_closure(root,release["assets"],check_assets=False)
+    if current["release"]["path"] in closure and closure[current["release"]["path"]]!=current["release"]:fail("release path collision")
     closure[current["release"]["path"]]=current["release"]
     # Verify every strong locator referenced by generated JSON. No speculative
     # network traversal, and external links are not internal assets.
@@ -62,9 +73,10 @@ def verify(root,current=None,*,semantic=True):
             if set(value)=={"node","path","hash","bytes"}:yield value
             else:
                 for x in value.values():yield from refs(x)
-    for loc in list(closure.values()):
+    for loc in closure.values():
+        raw=checked(root,loc)
         if loc["path"].endswith(".json"):
-            for ref in refs(loads(checked(root,loc))):
+            for ref in refs(loads(raw)):
                 if closure.get(ref["path"])!=ref:fail("unclosed reference: "+ref["path"])
     for v in release["views"]:
         if v["document"] not in closure:fail("missing fixed document")
@@ -74,6 +86,16 @@ def verify(root,current=None,*,semantic=True):
             from .index_verify import verify_view
             verify_view(root,m,closure,checked,release["rules"])
     return release,closure
+
+def _verify_known_bytes(root,assets):
+    """In-process copy check, NOT a public verification/receipt interface.
+
+    Call only for the exact closure returned by verify() in this operation.
+    Re-read every destination and compare byte length and full SHA256.
+    Equal bytes imply identical parsed JSON, references, and semantic hashes.
+    Never trust an external cached verification receipt or file mtime.
+    """
+    for loc in assets.values():checked(root,loc)
 
 @contextmanager
 def lock(root):
@@ -85,7 +107,7 @@ def lock(root):
         finally:fcntl.flock(f,fcntl.LOCK_UN)
 
 def atomic(root,path,raw):
-    p=Path(root)/safe_path(path)
+    p=managed_path(root,path)
     p.parent.mkdir(parents=True,exist_ok=True)
     fd,tmp=tempfile.mkstemp(dir=p.parent,prefix=".tmp-")
     try:
@@ -95,12 +117,12 @@ def atomic(root,path,raw):
         if os.path.exists(tmp):os.unlink(tmp)
 
 def pointer(root):
-    p=Path(root)/"current.json"
+    p=managed_path(root,"current.json")
     return loads(p.read_bytes()) if p.exists() else None
 
 def _copy(root,loc,source):
     raw=checked(source,loc)
-    p=Path(root)/loc["path"]
+    p=managed_path(root,loc["path"])
     if p.exists():
         if checked(root,loc)!=raw:fail("immutable path mismatch")
     else:atomic(root,loc["path"],raw)
@@ -164,30 +186,41 @@ def publish(staged,root,archive,*,expected=None,max_files=16000,max_bytes=8*1024
         # Precompute the mutable output too, including retired entry overhead.
         with tempfile.TemporaryDirectory() as temp:
             temp=Path(temp);_entrances(temp,release);atomic(temp,"current.json",canonical(current))
-            for p in temp.rglob("*"):
-                if p.is_file():merged[p.relative_to(temp).as_posix()]=p.stat().st_size
+            mutable={p.relative_to(temp).as_posix():p.read_bytes() for p in temp.rglob("*") if p.is_file()}
+            retired={}
+            if old:
+                old_release=loads(checked(root,old["release"]))
+                now={v["current_document"] for v in release["views"]}
+                for v in old_release["views"]:
+                    path=v["current_document"]
+                    if path not in now:retired[path]=page("已退役","<h1>已退役</h1><p>该入口不再受支持。</p>")
+            if (set(mutable)|set(retired))&set(assets):fail("mutable/immutable path collision")
+            if set(retired)&set(mutable):fail("retired/mutable path collision")
+            # Also protect old immutable paths, not only the new release.
+            # A retired or active entrance must live in the mutable namespace.
+            if any(not path.startswith("views-current/") or not path.endswith("/index.html") for path in
+                   [v["current_document"] for v in release["views"]]+list(retired)):
+                fail("invalid mutable view entrance")
+            merged.update({p:len(raw) for p,raw in {**mutable,**retired}.items()})
             if len(merged)>max_files or sum(merged.values())>max_bytes:fail("retained capacity exceeds budget")
             # Save fixed archive and verify before serving.
             cold=archive/current["release_id"][7:]
             cold.mkdir(parents=True,exist_ok=True)
             for loc in assets.values():_copy(cold,loc,staged)
-            atomic(cold,"current.json",canonical(current));verify(cold,current,semantic=False)
+            atomic(cold,"current.json",canonical(current))
+            _verify_known_bytes(cold,assets)
+            if pointer(cold)!=current:fail("archive pointer mismatch")
             for loc in assets.values():_copy(root,loc,staged)
-            verify(root,current,semantic=False)
             if fail_before_switch:fail("injected failure before current switch")
-            # Pointer is switched last, after all immutable objects verified.
-            # Mutable HTML may be briefly ahead; each fixed page self-identifies.
-            for p in temp.rglob("*"):
-                if p.is_file() and p.name!="current.json":
-                    atomic(root,p.relative_to(temp).as_posix(),p.read_bytes())
-            if old:
-                old_release=loads(checked(root,old["release"]))
-                now={v["current_document"] for v in release["views"]}
-                for v in old_release["views"]:
-                    if v["current_document"] not in now:
-                        atomic(root,v["current_document"],page("已退役","<h1>已退役</h1><p>该入口不再受支持。</p>"))
+            # Mutable entrances cannot overlap the verified immutable closure.
+            for path,raw in {**mutable,**retired}.items():
+                if path!="current.json":atomic(root,path,raw)
+            # Independently read back every immutable byte AFTER mutable writes
+            # and BEFORE switching current. No need to parse the same checked
+            # byte sequence in a different directory again.
+            _verify_known_bytes(root,assets)
             atomic(root,"current.json",canonical(current))
-            verify(root,semantic=False)
+            if pointer(root)!=current:fail("public pointer mismatch")
             record_publication(archive,current["instance_id"],history,(old or {}).get("release_id"),current["release_id"])
     return current
 

@@ -74,7 +74,7 @@ def record_publication(archive,instance,history,old,current):
 
 def prepare_pages(root,archive,output,*,online_releases=2,protected=(),frontend=None,
                   expected=None,max_files=20000,reserve_files=4000,max_bytes=8*1024**3):
-    from .publish import (pointer,verify,lock,atomic,checked)
+    from .publish import (pointer,verify,lock,atomic,checked,_verify_known_bytes)
     from .documents import page
     root,archive,output=map(Path,(root,archive,output))
     frontend=Path(frontend) if frontend is not None else None
@@ -119,7 +119,6 @@ def prepare_pages(root,archive,output,*,online_releases=2,protected=(),frontend=
             for v in rel["views"]:
                 views.setdefault(v["current_document"],v)
             for path,loc in closure.items():
-                regular(cold,path)
                 if path in assets and assets[path]!=loc:fail("retained immutable path collision")
                 assets[path]=loc;sources.setdefault(path,cold)
         if current_release is None:fail("missing current archive")
@@ -163,11 +162,13 @@ def prepare_pages(root,archive,output,*,online_releases=2,protected=(),frontend=
                 dest=target/path;dest.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copyfile(src,dest)
             stats=pages_capacity(target,max_files=max_files,reserve_files=reserve_files)
-            if not stats["fits_reserved_budget"] or stats["bytes"]>max_bytes or stats["files"]!=len(sizes):
+            if not stats["fits_reserved_budget"] or stats["bytes"]!=sum(sizes.values()) or stats["bytes"]>max_bytes or stats["files"]!=len(sizes):
                 fail("final upload capacity mismatch")
-            # Validate the fresh output's fixed roots independently of source.
-            for keep in ordered:
-                verify(target,pointer(archive/keep[7:]),semantic=False)
+            # Every archived closure was independently parsed/checked above.
+            # Read and hash the exact union once at the destination. This
+            # proves byte equality without repeating closure parsing N times.
+            _verify_known_bytes(target,assets)
+            if pointer(target)!=current:fail("snapshot pointer mismatch")
             if output.exists() or output.is_symlink():fail("upload output already exists")
             os.rename(target,output)
         return {"format":"mpkb-pages-snapshot/1","instance_id":instance,

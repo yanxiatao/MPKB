@@ -31,3 +31,5 @@ View ID=digest("view",{rules,metadata_root,rows_root,row_count})；rules 固定�
 输入乱序、缓存/进程/分区变化，同布局字节一致；不同物理布局同 View ID。跨批重复/悬空引用、大映射、晚诊断、超大槽位、磁盘满、错边/漏边/伪造摘要、CSR 损坏、发布中断。分别报告物理与完整流程时间、RSS、临时空间及产物，见 ROADMAP。
 
 未解析 base 不丢弃：按原始记录一次保留符号槽及未解析原因，不进入已解析槽位仲裁。未解析行独立哈希；manifest 对此类诊断仅按 domain/reasons 聚合计数，逐条详情由固定知识 ID 读取，避免巨型诊断清单。保守 unknown_domains 规则不变。
+
+性能实现：严格 JSON 结构预扫与 surrogate 检查使用有界原生字符串/正则扫描，保持字节、深度、节点、整数和重复键限制。仅对 bundled Schema 可证明共同 required 字符串 const 互斥的 oneOf，按判别字段执行同一标准 validator 的唯一可能分支；其他一律走 Draft202012 原实现。内建 payload 初次已通过 knowledge schema，纯规范化后未变化的 payload 不重复 schema 检查，但语义检查必执行；变化或扩展类型完整复检。必须通过原验证器差分、非法数据、哈希一致性及复制损坏回归。
