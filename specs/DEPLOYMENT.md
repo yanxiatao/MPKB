@@ -21,3 +21,13 @@
 0.5.0 的 SQLite 仅构建工作区；对象、邻接及共享知识页以普通有界静态块发布。体积/构建优先，读取次级，仍须核对实际托管请求/流量/文件上限；临时磁盘和保留路径并集纳入预检。
 
 Cloudflare Pages 最终上传目录可用 `python -m core pages-capacity --root <upload-dir>` 预检。默认规划免费版20000文件、4000文件余量及25 MiB单文件限制，实际账户限制部署前核对；可显式配置。统计全部实际文件（含模板、隐藏文件、清单及历史资产），列出最大文件及各目录计数；余量不足返回非零。此命令只读、不自动删除历史发布、不部署。参考：https://developers.cloudflare.com/pages/platform/limits/
+
+### Pages 在线保留与干净上传目录
+
+从已经验证本地发布、持久归档和可选独立 Rspress 产物组装新的上传目录：
+
+```sh
+python -m core prepare-pages --root public-new --archive archive --output upload-new --online-releases 2 --frontend site-dist
+````
+
+`--online-releases 1` 表示只保留当前，`--protect-release sha256:...` 可重复保护指定历史发布；不得缩短已经承诺的在线窗口。无历史日志的旧归档先重新发布或显式选择保护 ID，不以目录 mtime 猜测。默认20000文件/4000余量、25 MiB单文件、8 GiB总量规划，输出完整路径并集、可在线与冷归档的已知发布 ID 和目录容量；超过预算失败，不自动清除旧发布。上传目录与 root/archive/frontend 必须分开且不存在，成功后手工或受信串行工作流部署该目录。

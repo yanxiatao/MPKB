@@ -94,6 +94,66 @@ class M2Tests(unittest.TestCase):
         with self.assertRaises(ProtocolError):verify(root,a)
         self.assertEqual(rollback(root,archive,a["release_id"],expected=b["release_id"]),a)
         verify(root,a)
+    def test_retained_upload_snapshot_and_cold_restore(self):
+        from core.retention import prepare_pages,read_history,HISTORY
+        from core.capacity import pages_capacity
+        archive=self.base/"retention-archive";ra=self.base/"retention-local-a";rb=self.base/"retention-local-b"
+        a=publish(self.stage_a,ra,archive)
+        # Use fresh local roots to avoid growing a public scratch directory.
+        b=publish(self.stage_b,rb,archive)
+        aid,bid=a["release_id"],b["release_id"]
+        self.assertEqual(read_history(archive,a["instance_id"]),[aid,bid])
+        _,ac=verify(ra,a);_,bc=verify(rb,b)
+        self.assertTrue(set(ac)-set(bc))
+        frontend=self.base/"retention-frontend";frontend.mkdir()
+        (frontend/"index.html").write_text("Rspress home")
+        (frontend/"assets").mkdir();(frontend/"assets"/"site.js").write_text("/* test */")
+        target=self.base/"retention-latest"
+        report=prepare_pages(rb,archive,target,online_releases=1,frontend=frontend,expected=bid)
+        self.assertEqual(report["online_releases"],[bid])
+        self.assertEqual(report["cold_only_known_releases"],[aid])
+        self.assertEqual(pointer(target),b)
+        self.assertEqual((target/"index.html").read_text(),"Rspress home")
+        self.assertTrue((target/"assets"/"site.js").is_file())
+        self.assertEqual(report["capacity"],pages_capacity(target))
+        self.assertTrue(all(not (target/p).exists() for p in set(ac)-set(bc)))
+        self.assertFalse((target/HISTORY).exists())
+        verify(target,b)
+        with self.assertRaises(ProtocolError):verify(target,a)
+        # Archive is not pruned, and explicit pins override the count.
+        verify(archive/aid[7:],a)
+        keep=self.base/"retention-pinned"
+        kept=prepare_pages(rb,archive,keep,online_releases=1,protected=[aid])
+        self.assertEqual(kept["online_releases"],[bid,aid])
+        verify(keep,a);verify(keep,b)
+        self.assertGreater(kept["capacity"]["files"],report["capacity"]["files"]-1)
+        default=self.base/"retention-default"
+        self.assertEqual(prepare_pages(rb,archive,default)["online_releases"],[bid,aid])
+        # Failure never publishes a partial output or changes the archive/root.
+        failed=self.base/"retention-too-small"
+        with self.assertRaises(ProtocolError):prepare_pages(rb,archive,failed,max_files=1,reserve_files=0)
+        self.assertFalse(failed.exists())
+        with self.assertRaises(ProtocolError):prepare_pages(rb,archive,target)
+        with self.assertRaises(ProtocolError):prepare_pages(rb,archive,failed,expected=aid)
+        (frontend/"mpkb.json").write_text("{}")
+        with self.assertRaises(ProtocolError):prepare_pages(rb,archive,failed,frontend=frontend)
+        self.assertFalse(failed.exists())
+        # Archive corruption is rejected even if the older public root still exists.
+        oldfile=archive/aid[7:]/next(iter(set(ac)-set(bc)))
+        oldraw=oldfile.read_bytes();oldfile.write_bytes(oldraw+b"corrupt")
+        try:
+            with self.assertRaises(ProtocolError):prepare_pages(rb,archive,failed)
+            self.assertFalse(failed.exists())
+        finally:oldfile.write_bytes(oldraw)
+        self.assertEqual(pointer(rb),b)
+        # Restore a cold-only release to a new root without relying on old public files.
+        restored=self.base/"retention-restored"
+        self.assertEqual(rollback(restored,archive,aid),a)
+        self.assertEqual(read_history(archive,a["instance_id"]),[bid,aid])
+        self.assertEqual(prepare_pages(restored,archive,self.base/"retention-rollback-upload")["online_releases"],[aid,bid])
+        with self.assertRaises(ProtocolError):prepare_pages(rb,archive,failed)
+        verify(restored,a)
+
     def test_catalog_refresh_and_offline(self):
         root=self.base/"peer-local";archive=self.base/"peer-local-archive"
         a=publish(self.stage_a,root,archive)
@@ -123,11 +183,11 @@ class M2Tests(unittest.TestCase):
         entries={"name":[("item-"+str(i).zfill(5),root+"/summary/00001.html#r-"+format(i,"064x")) for i in range(600)]}
         navigation(store,doc,{"unknown_domains":[]},entries)
         paths=[p for p in store.assets if "/nav/name/" in p]
-        self.assertEqual(len(paths),2)
+        self.assertEqual(len(paths),1)
         self.assertEqual(sum((store.root/p).read_text().count("<li>") for p in paths),600)
         for path in paths:
             html=(store.root/path).read_text()
-            self.assertLessEqual(html.count("<li>"),512)
+            self.assertLessEqual(html.count("<li>"),1024)
             self.assertIn("../../summary/00001.html#r-",html)
             self.assertLessEqual(len(html.encode()),96*1024)
 
@@ -177,7 +237,7 @@ class M2Tests(unittest.TestCase):
             for href in re.findall(r'href="([^"]+)"',(self.stage_a/path).read_text()):
                 href=unescape(href);u=urlsplit(href)
                 if u.scheme:continue
-                dest=posixpath.normpath(posixpath.join(posixpath.dirname(path),u.path))
+                dest=posixpath.normpath(posixpath.join(posixpath.dirname(path),u.path)) if u.path else path
                 if dest.startswith("views-current/"):continue
                 self.assertIn(dest,assets)
                 if u.fragment:self.assertIn('id="'+u.fragment+'"',(self.stage_a/dest).read_text())

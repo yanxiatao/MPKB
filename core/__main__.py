@@ -8,6 +8,7 @@ from .build import build,join_partitions
 from .publish import publish,rollback,verify
 from .interop import refresh
 from .capacity import pages_capacity
+from .retention import prepare_pages
 
 def main():
     p=argparse.ArgumentParser(description="MPKB M2 local static pipeline")
@@ -23,6 +24,7 @@ def main():
         a.add_argument("--stage" if name=="publish" else "--release",required=True)
     a=sub.add_parser("verify");a.add_argument("--root",required=True)
     a=sub.add_parser("pages-capacity");a.add_argument("--root",required=True);a.add_argument("--max-files",type=int,default=20000);a.add_argument("--reserve-files",type=int,default=4000);a.add_argument("--max-file-bytes",type=int,default=25*1024*1024)
+    a=sub.add_parser("prepare-pages");a.add_argument("--root",required=True);a.add_argument("--archive",required=True);a.add_argument("--output",required=True);a.add_argument("--frontend");a.add_argument("--online-releases",type=int,default=2);a.add_argument("--protect-release",action="append",default=[]);a.add_argument("--expected");a.add_argument("--max-files",type=int,default=20000);a.add_argument("--reserve-files",type=int,default=4000);a.add_argument("--max-bytes",type=int,default=8*1024**3)
     a=sub.add_parser("refresh-peers");a.add_argument("--root",required=True);a.add_argument("--config",required=True);a.add_argument("--allow-loopback",action="store_true")
     args=p.parse_args()
     try:
@@ -42,6 +44,8 @@ def main():
         elif args.cmd in ("publish","rollback"):
             kw={"expected":args.expected,"max_files":args.max_files,"max_bytes":args.max_bytes}
             result=publish(args.stage,args.root,args.archive,**kw) if args.cmd=="publish" else rollback(args.root,args.archive,args.release,**kw)
+        elif args.cmd=="prepare-pages":
+            result=prepare_pages(args.root,args.archive,args.output,frontend=args.frontend,online_releases=args.online_releases,protected=args.protect_release,expected=args.expected,max_files=args.max_files,reserve_files=args.reserve_files,max_bytes=args.max_bytes)
         elif args.cmd=="pages-capacity":
             result=pages_capacity(args.root,max_files=args.max_files,reserve_files=args.reserve_files,max_file_bytes=args.max_file_bytes)
             sys.stdout.buffer.write(canonical(result)+b"\n")

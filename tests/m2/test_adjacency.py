@@ -132,3 +132,26 @@ class ObjectIndexTests(unittest.TestCase):
             from protocol.strict import ProtocolError
             (root/"symlink").symlink_to(root/"index.html")
             with self.assertRaises(ProtocolError):pages_capacity(root)
+
+    def test_evidence_reuse_and_navigation_remain_plain_html(self):
+        from core.documents import documents,visible_size,HTML_HARD,VISIBLE_HARD,summary
+        from protocol.strict import digest
+        import re
+        with tempfile.TemporaryDirectory() as tmp:
+            st=Store(tmp)
+            view=make_view(0,10)
+            rows=[]
+            for i,(s,c) in enumerate(view["rows"]):
+                s["evidence"]=[{"method":"static_model","source":"source/"+"long-path/"*12+"data.json","relation":"supports"}]
+                h=digest("effective-row",{"semantic":s,"content_hash":digest("content",c)})
+                rows.append({"row_hash":h,"semantic":s,"content":c,"summary":summary(s,c)})
+            doc=documents(st,view,rows,"a"*64,"test")
+            self.assertEqual(len(doc["summary_pages"]),1)
+            raw=(st.root/doc["summary_pages"][0]).read_text()
+            self.assertEqual(raw.count("long-path/"),12)
+            refs=re.findall(r'href="#(e-r-[^"]+)"',raw)
+            self.assertEqual(len(refs),9)
+            self.assertTrue(all('id="'+a+'"' in raw for a in refs))
+            self.assertEqual(len(doc["targets"]),10)
+            self.assertLessEqual(len(raw.encode()),HTML_HARD)
+            self.assertLessEqual(visible_size(raw.split("<main>",1)[1].split("</main>",1)[0]),VISIBLE_HARD)

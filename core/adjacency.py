@@ -17,7 +17,8 @@ from protocol.strict import canonical, digest, fail
 from .storage import (wire, CompactPage, INDEX_TARGET, INDEX_HARD, SUMMARY_TARGET,
                       norm_name, label_ref)
 from .documents import (summary, esc, link, page, navigation, display_value, anchor_id,
-                        bounded_page, visible_size, HTML_TARGET, VISIBLE_TARGET)
+                        bounded_page, visible_size, HTML_TARGET, VISIBLE_TARGET,
+                        text_esc, label, direction_label)
 from .packing import packed_entries
 
 ROOTS=("object","name","identity")
@@ -293,10 +294,10 @@ class ObjectDocs:
             description=" · ".join(k+"="+display_value(v) for k,v in sorted(ref.items()) if k!="id")
         elif isinstance(ref,list):description=" · ".join(display_value(v) for v in ref[:-1])
         else:description=display_value(ref)
-        article='<article id="'+anchor+'"><h2>'+esc(object_label(ref))+'</h2><p><small>'+esc(state+" · "+description)+'</small></p>'+sections+"</article>"
+        article='<article id="'+anchor+'"><h2>'+text_esc(object_label(ref))+'</h2><p><small>'+text_esc(label(state)+" · "+description)+'</small></p>'+sections+"</article>"
         n=len(article.encode());v=visible_size(article)
         if n>HTML_TARGET or v>VISIBLE_TARGET:fail("object article exceeds budget")
-        if self.batch and (self.size+n>HTML_TARGET or self.visible+v>VISIBLE_TARGET or len(self.batch)>=512):self.flush()
+        if self.batch and (self.size+n>HTML_TARGET or self.visible+v>VISIBLE_TARGET or len(self.batch)>=1024):self.flush()
         self.batch.append((k,anchor,article));self.size+=n;self.visible+=v
 
 class RelationDocs:
@@ -317,10 +318,10 @@ class RelationDocs:
         self.store.put(path,bounded_page("对象关系续读",body),"docs")
         self.number+=1;self.parts=[];self.size=self.visible=0
     def add(self,anchor,label,entries):
-        article='<article id="'+anchor+'"><h2>'+esc(label)+'</h2><ul>'+"".join(entries)+"</ul></article>"
+        article='<article id="'+anchor+'"><h2>'+text_esc(label)+'</h2><ul>'+"".join(entries)+"</ul></article>"
         n=len(article.encode());v=visible_size(article)
         if n>HTML_TARGET or v>VISIBLE_TARGET:fail("relation HTML section budget")
-        if self.parts and (self.size+n>HTML_TARGET or self.visible+v>VISIBLE_TARGET or len(self.parts)>=512):self.flush()
+        if self.parts and (self.size+n>HTML_TARGET or self.visible+v>VISIBLE_TARGET or len(self.parts)>=1024):self.flush()
         dest=(self.path(),anchor)
         self.parts.append(article);self.size+=n;self.visible+=v
         return dest
@@ -346,7 +347,7 @@ def build_indexes(store,w,refs,doc,view):
         for (h,k),rows in groupby(cur,key=lambda x:(x[0],x[1])):
             nkeys+=1;key=json.loads(k)
             if root=="object":
-                directions={};state="referenced";sections=[]
+                directions={};state="referenced";sections=[];section_bytes=section_visible=0
                 for d,group in groupby(rows,key=lambda x:x[2]):
                     if not d:
                         states={json.loads(x[4]) for x in group}
@@ -360,7 +361,7 @@ def build_indexes(store,w,refs,doc,view):
                         if not docs_part:return
                         anchor=anchor_id("o",h)+"-"+d+"-"+str(page_no)
                         page_no+=1
-                        doc_links.append(reldocs.add(anchor,object_label(key)+" · "+d+" · "+str(page_no),docs_part))
+                        doc_links.append(reldocs.add(anchor,object_label(key)+" · "+direction_label(d)+" · "+str(page_no),docs_part))
                         docs_part=[];docs_bytes=docs_visible=0
                     def values():
                         nonlocal docs_bytes,docs_visible
@@ -375,18 +376,19 @@ def build_indexes(store,w,refs,doc,view):
                             # From /relations/ and /objects/ both paths have same depth.
                             b=len(entry.encode());v=visible_size(entry)
                             if b>HTML_TARGET-2048 or v>VISIBLE_TARGET-2048:fail("relation HTML entry exceeds budget")
-                            if docs_part and (docs_bytes+b>64*1024 or docs_visible+v>24*1024 or len(docs_part)>=512):flush_docs()
+                            if docs_part and (docs_bytes+b>80*1024 or docs_visible+v>28*1024 or len(docs_part)>=1024):flush_docs()
                             docs_part.append(entry);docs_bytes+=b;docs_visible+=v
                             yield [*refs[rh],matches]
                     rel=relation_pages(store,values());directions[d]=rel;nhits+=rel[0]
                     if (not doc_links and docs_bytes<=24*1024 and docs_visible<=12*1024
-                        and sum(len(x.encode()) for x in sections)+docs_bytes<=48*1024
-                        and sum(visible_size(x) for x in sections)+docs_visible<=20*1024):
-                        sections.append("<h3>"+esc(d)+"</h3><ul>"+"".join(docs_part)+"</ul>")
+                        and section_bytes+docs_bytes<=64*1024
+                        and section_visible+docs_visible<=24*1024):
+                        section="<h3>"+text_esc(direction_label(d))+"</h3><ul>"+"".join(docs_part)+"</ul>"
                     else:
                         flush_docs()
-                        doc_links=reldocs.directory(anchor_id("o",h)+"-"+d,object_label(key)+" · "+d,doc_links)
-                        sections.append("<h3>"+esc(d)+" ("+str(rel[0])+")</h3><ul>"+"".join("<li>"+link(object_path,p,"关系页 "+str(j+1),a)+"</li>" for j,(p,a) in enumerate(doc_links))+"</ul>")
+                        doc_links=reldocs.directory(anchor_id("o",h)+"-"+d,object_label(key)+" · "+direction_label(d),doc_links)
+                        section="<h3>"+text_esc(direction_label(d))+" ("+str(rel[0])+")</h3><ul>"+"".join("<li>"+link(object_path,p,"关系页 "+str(j+1),a)+"</li>" for j,(p,a) in enumerate(doc_links))+"</ul>"
+                    sections.append(section);section_bytes+=len(section.encode());section_visible+=visible_size(section)
                 value=[state,directions]
                 objdocs.add(k,h,key,state,"".join(sections))
             else:

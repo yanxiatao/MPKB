@@ -1,7 +1,8 @@
 """Local static publisher with serial mutation, checked closure and cold restore.
 
 No hosted deployment, external network fetch, or automatic garbage collection.
-All previous immutable paths are kept until explicit future retention tooling.
+All previous immutable paths are kept in local public roots. Fresh upload
+snapshots select verified archived closures via core.retention.
 """
 from pathlib import Path
 import os
@@ -151,7 +152,9 @@ def publish(staged,root,archive,*,expected=None,max_files=16000,max_bytes=8*1024
     current=pointer(staged)
     if not current:fail("staged release missing")
     release,assets=verify(staged,current)
-    with lock(root):
+    from .retention import read_history,record_publication
+    with lock(root),lock(archive):
+        history=read_history(archive,current["instance_id"])
         old=pointer(root)
         if expected is not None and (old or {}).get("release_id")!=expected:fail("publish prestate changed")
         if old and old["instance_id"]!=current["instance_id"]:fail("instance mismatch")
@@ -185,6 +188,7 @@ def publish(staged,root,archive,*,expected=None,max_files=16000,max_bytes=8*1024
                         atomic(root,v["current_document"],page("已退役","<h1>已退役</h1><p>该入口不再受支持。</p>"))
             atomic(root,"current.json",canonical(current))
             verify(root,semantic=False)
+            record_publication(archive,current["instance_id"],history,(old or {}).get("release_id"),current["release_id"])
     return current
 
 def rollback(root,archive,release_id,*,expected=None,max_files=16000,max_bytes=8*1024**3):

@@ -3,18 +3,19 @@ from html import escape,unescape
 import re
 import base64
 import json
-from collections import defaultdict
+from functools import lru_cache
 from protocol.strict import canonical,digest,fail
 
 # Separate physical HTML bytes from text visible to an ordinary reader.
-HTML_TARGET=80*1024
+HTML_TARGET=88*1024
 HTML_HARD=96*1024
-VISIBLE_TARGET=28*1024
+VISIBLE_TARGET=30*1024
 VISIBLE_HARD=32*1024
 _TAG=re.compile(r"<[^>]*>")
 def visible_size(body):
     # Only compiler-generated escaped markup enters here.
-    return len(unescape(_TAG.sub(" ",body)).encode("utf-8"))
+    text=_TAG.sub(" ",body)
+    return len((unescape(text) if "&" in text else text).encode("utf-8"))
 
 def bounded_page(title,body):
     raw=page(title,body)
@@ -46,14 +47,40 @@ def summary_document(index_path,revision,number):
         fail("invalid summary document position")
     return index_path[:-len("index.html")]+"summary/"+str(number).zfill(5)+".html"
 
-def link(from_path,to_path,caption,anchor=None):
-    # All compiler paths are normalized relative POSIX paths; no cwd/stat work.
-    a=from_path.split("/")[:-1];b=to_path.split("/")
+def text_esc(s):return escape(str(s),quote=False)
+
+@lru_cache(maxsize=4096)
+def relative_path(directory,to_path):
+    a=directory.split("/") if directory else [];b=to_path.split("/")
     common=0
     while common<len(a) and common<len(b)-1 and a[common]==b[common]:common+=1
-    path="../"*(len(a)-common)+"/".join(b[common:])
+    return "../"*(len(a)-common)+"/".join(b[common:])
+
+def link(from_path,to_path,caption,anchor=None):
+    path=relative_path(from_path.rpartition("/")[0],to_path)
     if anchor:path+="#"+anchor
-    return '<a href="'+esc(path)+'">'+esc(caption)+'</a>'
+    return '<a href="'+esc(path)+'">'+text_esc(caption)+'</a>'
+
+# Human-readable, unambiguous labels. Machine enums and hashes are unchanged.
+LABELS={"effective_behavior":"行为","declaration":"声明","reference":"参考",
+        "selected":"已选","masked":"屏蔽","conflict":"冲突",
+        "confirmed":"确认","statically_resolved":"静态解析","inferred":"推定",
+        "baseline_only":"仅基线","unknown":"未知","not_applicable":"不适用",
+        "none_known":"未见影响","potential":"潜在影响","changed":"已变",
+        "positive":"肯定","negative":"否定","registered":"已注册",
+        "referenced":"仅引用","unresolved":"未解析","candidate":"候选"}
+DIRECTION_LABELS={"recipe_input":"用途（已选肯定）","recipe_output":"获取（已选肯定）",
+    "diagnostic_input":"用途诊断","diagnostic_output":"获取诊断",
+    "membership":"成员资格","diagnostic_membership":"成员资格诊断",
+    "subject":"主题/机制","external_resource":"外部参考"}
+def label(value):return LABELS.get(value,value)
+def direction_label(value):return DIRECTION_LABELS.get(value,value)
+
+def relation_caption(s,title):
+    caption=title+" · "+label(s["state"])+"/"+label(s["applicability"])
+    if s["polarity"]!="positive":caption+=" · "+label(s["polarity"])
+    if s["cell"] is not None:caption+=" · "+display_value(s["cell"])
+    return caption
 def page(title,body):
     return ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+esc(title)+'</title><style>body{font:16px/1.65 system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#263238}article{border-top:1px solid #ccc;padding:1rem 0}a{color:#235ea4}code{overflow-wrap:anywhere}small{color:#556}table{border-collapse:collapse}td,th{padding:.3rem .6rem;border:1px solid #ccc}</style></head><body><main>'+body+'</main></body></html>').encode("utf-8")
 
@@ -98,37 +125,53 @@ def documents(store,view,items,revision,instance):
     results={};pages=[]
     # Group by output/title for direct acquisition navigation. Stable row hash
     # avoids accidental anchor collisions, including condition cells.
-    batch=[];size=visible=0;page_no=0
+    batch=[];size=visible=0;page_no=0;seen_evidence={}
     def flush():
         nonlocal batch,size,visible,page_no
         if not batch:return
         path=root+"/summary/"+str(page_no).zfill(5)+".html";page_no+=1
-        parts=["<h1>有效知识摘要</h1><p>"+esc(context)+"</p><p>固定知识修订，可能已被替代。"+link(path,current,"核对当前知识")+" · "+link(path,index,"返回固定导航")+"</p>"]
+        parts=["<h1>有效知识摘要</h1><p>"+text_esc(context)+"</p><p>固定知识修订，可能已被替代。"+link(path,current,"核对当前知识")+" · "+link(path,index,"返回固定导航")+"。同页重复证据链接到首次出现的位置。</p>"]
         for row,article in batch:
             anchor=anchor_id("r",row["row_hash"][7:])
             parts.append(article)
             s=row["semantic"]
-            results[row["row_hash"]]={"path":path,"anchor":anchor,"page":page_no-1,"label":row["summary"]["title"]+" · "+s["state"]+" / "+s["applicability"]+(" · "+str(s["cell"]) if s["cell"] is not None else "")}
+            results[row["row_hash"]]={"path":path,"anchor":anchor,"page":page_no-1,"label":relation_caption(s,row["summary"]["title"])}
         raw=bounded_page(context,"".join(parts))
-        store.put(path,raw,"docs");pages.append(path);batch=[];size=visible=0
+        store.put(path,raw,"docs");pages.append(path);batch=[];size=visible=0;seen_evidence.clear()
     for row in items:
         title=row["summary"]["title"]
         s,c=row["semantic"],row["content"]
         detail=row["summary"]["text"]
         if detail=="详细内容较长；请读取固定详情。":_,detail=text_summary(s,c)
         anchor=anchor_id("r",row["row_hash"][7:])
-        status=s["claim_kind"]+" · "+s["state"]+" · "+s["applicability"]+" · "+s["impact"]
+        status=" / ".join(label(s[k]) for k in ("claim_kind","polarity","state","applicability","impact"))
         prefix="屏蔽候选（不推荐为当前获取方式）：" if s["state"]=="masked" else "候选/参考（非确认事实）：" if s["state"]!="selected" or s["applicability"] not in {"confirmed","statically_resolved","inferred"} else ""
         evidence="; ".join(e["method"]+" "+e["source"]+" ["+e["relation"]+"]" for e in s["evidence"])
         if "override" in s:
             evidence+="; override: "+s["override"]["reason"]+"; "+"; ".join(e["method"]+" "+e["source"] for e in s["override"]["evidence"])
-        article='<article id="'+anchor+'"><h2>'+esc(title)+'</h2><p>'+esc(prefix+detail)+'</p><p>状态：'+esc(status)+'；条件：'+esc(s["cell"])+'</p><p>来源：'+esc(s["id"])+'；证据：'+esc(evidence or "未建立")+'</p>'
+        # Evidence references stay within the same fixed physical page.
+        # The first occurrence retains its full text and a stable local anchor.
+        start='<article id="'+anchor+'"><h2>'+text_esc(title)+'</h2><p>'+text_esc(prefix+detail)+'</p><p>状态：'+text_esc(status)+'；条件：'+text_esc(display_value(s["cell"]) if s["cell"] is not None else "无条件单元")+'</p><p>来源：'+text_esc(s["id"])+'；'
+        tail=""
         if c["type"]=="mpkb:external_resource":
-            article+='<p><a rel="noopener noreferrer" href="'+esc(c["payload"]["url"])+'">外部参考链接（未自动验证正文）</a></p>'
-        article+="</article>"
+            tail='<p><a rel="noopener noreferrer" href="'+esc(c["payload"]["url"])+'">外部参考链接（未自动验证正文）</a></p>'
+        tail+="</article>"
+        def render():
+            # Do not add overhead for small or empty evidence strings.
+            if len(evidence.encode("utf-8"))<96:
+                proof="证据："+text_esc(evidence or "未建立")
+            elif evidence in seen_evidence:
+                proof='证据：<a href="#'+seen_evidence[evidence]+'">同页完整证据</a>'
+            else:
+                proof='<span id="e-'+anchor+'">证据：'+text_esc(evidence)+'</span>'
+            return start+proof+"</p>"+tail
+        article=render()
         n=len(article.encode());v=visible_size(article)
+        if batch and (size+n>HTML_TARGET or visible+v>VISIBLE_TARGET or len(batch)>=512):
+            flush()
+            article=render();n=len(article.encode());v=visible_size(article)
         if n>HTML_TARGET or v>VISIBLE_TARGET:fail("single HTML article exceeds M2 limit; split source document")
-        if batch and (size+n>HTML_TARGET or visible+v>VISIBLE_TARGET or len(batch)>=256):flush()
+        if len(evidence.encode("utf-8"))>=96:seen_evidence.setdefault(evidence,"e-"+anchor)
         batch.append((row,article));size+=n;visible+=v
     flush()
     return {"root":root,"index":index,"current":current,"context":context,"targets":results,"summary_pages":pages}
@@ -140,24 +183,25 @@ def navigation(store,doc,view,entries):
     for kind,values in sorted(entries.items()):
         # Measure actual relative HTML links, not absolute destination URLs.
         # Page-local bounds cover both LLM-visible bytes and HTML overhead.
-        chunks=[];part=[];size=0;visible=0
+        part=[];size=visible=i=0
         prototype=root+"/nav/"+kind+"/00000.html"
+        def flush():
+            nonlocal part,size,visible,i
+            if not part:return
+            path=root+"/nav/"+kind+"/"+str(i).zfill(5)+".html";i+=1
+            body="<h1>"+text_esc(kind)+"</h1><p>"+text_esc(doc["context"])+"</p><p>"+link(path,doc["index"],"固定导航")+"</p><ul>"
+            body+="".join(entry for label,entry in part)+"</ul>"
+            store.put(path,bounded_page(kind,body),"docs")
+            nav.append((kind,part[0][0],part[-1][0],path))
+            part=[];size=visible=0
         for label,dest in sorted(set(values)):
             dest,anchor=dest.split("#",1)
             entry="<li>"+link(prototype,dest,label,anchor)+"</li>"
             n=len(entry.encode());v=visible_size(entry)
             if n>HTML_TARGET or v>VISIBLE_TARGET:fail("single navigation entry exceeds budget")
-            if part and (size+n>HTML_TARGET or visible+v>VISIBLE_TARGET or len(part)>=512):
-                chunks.append(part);part=[];size=0;visible=0
+            if part and (size+n>HTML_TARGET or visible+v>VISIBLE_TARGET or len(part)>=1024):flush()
             part.append((label,entry));size+=n;visible+=v
-        if part:chunks.append(part)
-        for i,chunk in enumerate(chunks):
-            path=root+"/nav/"+kind+"/"+str(i).zfill(5)+".html"
-            body="<h1>"+esc(kind)+"</h1><p>"+esc(doc["context"])+"</p><p>"+link(path,doc["index"],"固定导航")+"</p><ul>"
-            body+="".join(entry for label,entry in chunk)+"</ul>"
-            raw=bounded_page(kind,body)
-            store.put(path,raw,"docs")
-            nav.append((kind,chunk[0][0],chunk[-1][0],path))
+        flush()
     # The initial pack landing page is bounded, with a second-level directory
     # only if necessary. Links remain ordinary HTML.
     index=doc["index"]
