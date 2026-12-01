@@ -1,6 +1,8 @@
 # MPKB 知识变化与继承证据
 
-版本：0.5.0-draft。定义 Analyzer 等生产者的证据契约与 Compiler 的有限影响消费，不引入核心自动程序语义证明器。
+增量构建及缓存的跨模块约束见 [INCREMENTAL](INCREMENTAL.md)。
+
+版本：0.6.0-draft。定义 Analyzer 等生产者的证据契约与 Compiler 的有限影响消费，不引入核心自动程序语义证明器。
 
 ## 1. 比较单位
 

@@ -1,6 +1,8 @@
 # MPKS 类型注册
 
-版本：0.5.0-draft。type 使用 namespace:name，type_version 使用 SemVer，注册本地固定规则；minecraft 命名空间仅表示项目游戏类型，非官方授权。
+增量构建及缓存的跨模块约束见 [INCREMENTAL](INCREMENTAL.md)。
+
+版本：0.6.0-draft。type 使用 namespace:name，type_version 使用 SemVer，注册本地固定规则；minecraft 命名空间仅表示项目游戏类型，非官方授权。
 
 初期实现实体、事实、关系、文档、配方、外部资源代表性类型，其他类型按需注册。以 JSON Schema 2020-12、语义说明、正反样本、展示/搜索字段为基本契约。初版以固定代表类型和受信本地代码实现角色、集合、identity/slot、条件、冲突键、基数、影响域、索引与渲染接口；新增类型通过注册扩展，不要求通用声明式投影语言。有限声明式字段路径在实际复用需要时再加，不自研 DSL。复杂类型可由受信维护者安装锁定代码，读端不自动执行远程插件。
 

@@ -1,6 +1,8 @@
 # MPKS 最小知识模型
 
-版本：0.5.0-draft；逻辑字段示例，M1 固定正式 Schema。源以 Git commit 固定，不再要求 Record/Content/Binding/ChangeSet 等七类独立持久化对象和父修订链。
+> 0.6.0 阶段说明：本文旧有效行/哈希/物理定位为 I2 可执行基线；I3–I5 新目标以 [INCREMENTAL](INCREMENTAL.md) 为准，正式切换时整体替换，不保留旧格式兼容。
+
+版本：0.6.0-draft；逻辑字段示例，M1 固定正式 Schema。源以 Git commit 固定，不再要求 Record/Content/Binding/ChangeSet 等七类独立持久化对象和父修订链。
 
 ## 1. 源数据及发布投影
 

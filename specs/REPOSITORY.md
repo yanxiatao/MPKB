@@ -1,6 +1,8 @@
 # MPKB Git 优先治理
 
-版本：0.5.0-draft。单人维护为主、可接受 PR；不建设独立 ChangeSet 数据库、对象事件链、重放账本、分布式 CAS 或用户权限平台。
+增量构建及缓存的跨模块约束见 [INCREMENTAL](INCREMENTAL.md)。
+
+版本：0.6.0-draft。单人维护为主、可接受 PR；不建设独立 ChangeSet 数据库、对象事件链、重放账本、分布式 CAS 或用户权限平台。
 
 ## 1. 权威源
 
