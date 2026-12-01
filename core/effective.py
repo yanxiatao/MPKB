@@ -26,7 +26,7 @@ def environment(source,plan):
         return target,mods,True,d["id"],None
     return {"minecraft":plan["minecraft"]},[],True,"Minecraft "+plan["minecraft"],None
 
-def compile_view(source,plan,*,stream=False,content_hasher=None):
+def prepare_view(source,plan):
     target,mods,complete,title,pack=environment(source,plan)
     @lru_cache(maxsize=2048)
     def match_context(raw,required):
@@ -62,6 +62,17 @@ def compile_view(source,plan,*,stream=False,content_hasher=None):
     if plan["kind"]=="pack" and not complete:
         impacted.update(r["domain"] for r in base if r["claim_kind"]=="effective_behavior")
     selected_overrides=list(source["overrides"]) if pack else []
+    # Only validated sources have already proved global ID uniqueness.
+    # Derive impact using the ORIGINAL candidate set before pruning no_match.
+    if isinstance(source,ValidatedSource):
+        base=[r for r in base if context(r,("minecraft",) if r["claim_kind"]!="reference" else ())[0]!="no_match"]
+        selected_overrides=[o for o in selected_overrides if all(target.get(k)==v for k,v in o["target"].items()) and o["target"].get("profile")==target.get("profile")]
+    return {"target":target,"mods":mods,"complete":complete,"title":title,"pack":pack,"context":context,
+            "base":base,"impacted":impacted,"selected_overrides":selected_overrides,"coverage":list(source["coverage"])}
+
+def compile_view(source,plan,*,stream=False,content_hasher=None,prepared=None):
+    p=prepare_view(source,plan) if prepared is None else prepared
+    target,mods,complete,title,pack,context,base,impacted,selected_overrides=(p[k] for k in ("target","mods","complete","title","pack","context","base","impacted","selected_overrides"))
     table=resolution_map(plan["mappings"])
     if isinstance(source,ValidatedSource):
         result=_compose_normalized(base,selected_overrides,target,domain=plan.get("condition_domain"),
@@ -103,4 +114,4 @@ def compile_view(source,plan,*,stream=False,content_hasher=None):
     diagnostics.extend({"kind":"unresolved_base_count","domain":d,"reasons":list(r),"count":n} for (d,r),n in sorted(counts.items()))
     return {"kind":plan["kind"],"plan_id":plan["id"],"title":title,"target":target,"mods":mods,"inventory_complete":complete,
         "pack":None if pack is None else {"id":pack["id"],"name":pack["name"],"aliases":pack.get("aliases",[]),"projects":pack.get("projects",[]),"version":pack["current_version"]},
-        "coverage":list(source["coverage"]),"input_hash":plan.get("input_hash"),"diagnostics":diagnostics,"unknown_domains":result["unknown_domains"],"rows":effective_rows() if stream else list(effective_rows())}
+        "coverage":p["coverage"],"input_hash":plan.get("input_hash"),"diagnostics":diagnostics,"unknown_domains":result["unknown_domains"],"rows":effective_rows() if stream else list(effective_rows())}

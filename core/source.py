@@ -53,7 +53,7 @@ class DiskRows:
         return self.db.execute("SELECT count(*) FROM "+self.table).fetchone()[0]
 
 @contextmanager
-def open_source(repo,commit,path="knowledge/manifest.json"):
+def open_source(repo,commit,path="knowledge/manifest.json",*,cache=None):
     """Read/validate each fixed Git batch once; cross-batch checks use disk indexes."""
     commit=commit_id(repo,commit)
     raw=read_blob(repo,commit,path)
@@ -119,20 +119,21 @@ def open_source(repo,commit,path="knowledge/manifest.json"):
                 for k in batch:
                     if not isinstance(batch[k],list) or len(batch[k])>10000:fail("batch row budget")
                 for r in batch["knowledge"]:
-                    r=normalize_record(r)
+                    r=cache.normalize("knowledge",r,normalize_record) if cache is not None else normalize_record(r)
                     encoded=insert("knowledge",r)
                     # A replacement may have appeared in an earlier batch.
                     register(r,allow_identical=True,encoded=encoded)
                 for ov in batch["overrides"]:
-                    ov=validate_override(ov)
+                    ov=cache.normalize("override",ov,validate_override) if cache is not None else validate_override(ov)
                     if pack_versions.get(ov["target"]["pack"])!=ov["target"]["version"]:
                         fail("override target not current supported pack")
                     insert("overrides",ov)
                     if "record" in ov:register(ov["record"],allow_identical=True)
                 for c in batch["coverage"]:
-                    validate("coverage",c)
+                    c=cache.normalize("coverage",c,lambda v:validate("coverage",v)) if cache is not None else validate("coverage",c)
                     db.execute("INSERT INTO coverage VALUES (?)",(canonical(c),))
                 db.commit()
+                if cache is not None:cache.flush()
                 del batch,payload
             if db.execute("SELECT 1 FROM records JOIN overrides USING(id) LIMIT 1").fetchone():
                 fail("duplicate source ID")

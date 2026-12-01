@@ -1,6 +1,8 @@
 """Local MPKB commands. No hosted deployment."""
 import argparse
 import sys
+from contextlib import nullcontext
+from .cache import BuildCache,disjoint_cache
 from pathlib import Path
 from protocol.strict import loads,canonical,ProtocolError,fail,sha256
 from .source import open_source,propose,git,commit_id
@@ -17,6 +19,8 @@ def main():
         a=sub.add_parser(name);a.add_argument("--repo",default=".");a.add_argument("--commit",required=True);a.add_argument("--manifest",default="knowledge/manifest.json")
         if name=="build":
             a.add_argument("--output",required=True);a.add_argument("--instance");a.add_argument("--view",action="append")
+            a.add_argument("--cache",help="private disposable local compiler cache (opt in)")
+            a.add_argument("--cache-max-bytes",type=int,default=2*1024**3)
     a=sub.add_parser("propose");a.add_argument("--repo",default=".");a.add_argument("--base",required=True);a.add_argument("--batch",required=True);a.add_argument("--output",required=True)
     a=sub.add_parser("join");a.add_argument("--part",action="append",required=True);a.add_argument("--output",required=True)
     for name in ("publish","rollback"):
@@ -34,11 +38,15 @@ def main():
             code_commit=git(code_root,"rev-parse","HEAD").decode().strip()
             if git(code_root,"status","--porcelain","--","core","protocol","sdk"):
                 fail("trusted compiler/protocol checkout must be clean")
-            with open_source(args.repo,args.commit,args.manifest) as (source,plans,prov):
-                prov["code_commit"]=commit_id(code_root,code_commit)
-                if args.cmd=="validate-source":
-                    result={**prov,"records":len(source["knowledge"]),"views":[v["id"] for v in plans]}
-                else:result=build(args.repo,args.commit,args.output,instance=args.instance,selected=args.view,source=source,plans=plans,provenance=prov)
+            cache_path=getattr(args,"cache",None)
+            if cache_path is not None:disjoint_cache(cache_path,args.output,args.repo,args.manifest)
+            with (BuildCache(cache_path,max_bytes=args.cache_max_bytes) if cache_path is not None else nullcontext(None)) as cache:
+                with open_source(args.repo,args.commit,args.manifest,cache=cache) as (source,plans,prov):
+                    prov["code_commit"]=commit_id(code_root,code_commit)
+                    if args.cmd=="validate-source":
+                        result={**prov,"records":len(source["knowledge"]),"views":[v["id"] for v in plans]}
+                    else:result=build(args.repo,args.commit,args.output,instance=args.instance,selected=args.view,source=source,plans=plans,provenance=prov,cache=cache)
+                if cache is not None:print(canonical(cache.report()).decode(),file=sys.stderr)
         elif args.cmd=="propose":result=propose(args.repo,args.base,args.batch,args.output)
         elif args.cmd=="join":result=join_partitions(args.part,args.output)
         elif args.cmd in ("publish","rollback"):

@@ -2,7 +2,8 @@
 from pathlib import Path
 from protocol.strict import canonical,digest,sha256,fail
 from .source import open_source
-from .effective import compile_view
+from .effective import compile_view,prepare_view
+from .cache import view_key
 from .storage import Store,ContentWriter,write_rows,wire
 from .documents import documents
 from .adjacency import Work, workspace, logical_view, write_summary_map, build_indexes
@@ -55,15 +56,15 @@ def write_view(store,writer,meta,instance,w,*,timings=None,content_ready=False):
     return {"plan_id":meta["plan_id"],"kind":meta["kind"],"target":meta["target"],"title":meta["title"],"pack":meta["pack"],
         "view_id":view_id,"manifest":locator,"document":doc["index"],"current_document":doc["current"],"row_count":n,"index_counts":counts}
 
-def build(repo,commit,output,*,instance=None,manifest="knowledge/manifest.json",selected=None,source=None,plans=None,provenance=None,timings=None):
+def build(repo,commit,output,*,instance=None,manifest="knowledge/manifest.json",selected=None,source=None,plans=None,provenance=None,timings=None,cache=None):
     # Real builds consume validated disk-backed batches. Each context is
     # disposed even when validation, composition or writing fails.
     if source is None:
         begin=perf_counter()
-        with open_source(repo,commit,manifest) as (s,p,prov):
+        with open_source(repo,commit,manifest,cache=cache) as (s,p,prov):
             add_timing(timings,"source_validation",perf_counter()-begin)
             return build(repo,commit,output,instance=instance,selected=selected,source=s,
-                         plans=p,provenance=prov,timings=timings)
+                         plans=p,provenance=prov,timings=timings,cache=cache)
     provenance={**provenance,"view_plans":[p["id"] for p in plans]}
     instance=instance or source["catalog"]["instance_id"]
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}",instance):fail("invalid instance ID")
@@ -80,6 +81,31 @@ def build(repo,commit,output,*,instance=None,manifest="knowledge/manifest.json",
         with workspace() as planwork:
             staged=[]
             for plan in plans:
+                if cache is not None:
+                    begin=perf_counter();prepared=prepare_view(source,plan);k=view_key(cache.namespace,plan,prepared)
+                    add_timing(timings,"cache_plan",perf_counter()-begin)
+                    dbpath=Path(temp)/(plan["id"]+".sqlite")
+                    begin=perf_counter();meta=cache.restore_work(k,dbpath)
+                    add_timing(timings,"cache_restore",perf_counter()-begin)
+                    if meta is None:
+                        begin=perf_counter()
+                        compiled=compile_view(source,plan,stream=True,content_hasher=lambda c:writer.content_hash(c,wire(c)),prepared=prepared)
+                        add_timing(timings,"compose",perf_counter()-begin)
+                        begin=perf_counter();w=Work(dbpath)
+                        try:w.load(compiled["rows"],writer.content_hash)
+                        finally:w.close()
+                        meta={key:v for key,v in compiled.items() if key!="rows"}
+                        del compiled
+                        add_timing(timings,"spool",perf_counter()-begin)
+                        begin=perf_counter();cache.save_work(k,dbpath,meta);add_timing(timings,"cache_save",perf_counter()-begin)
+                    del prepared
+                    begin=perf_counter();w=Work(dbpath,create=False)
+                    try:planwork.db.executemany("INSERT OR IGNORE INTO content VALUES (?,?)",w.raw_contents())
+                    finally:w.close()
+                    if plan["id"] in selected_ids:staged.append((dbpath,meta))
+                    else:dbpath.unlink()
+                    planwork.db.commit();add_timing(timings,"content_union",perf_counter()-begin)
+                    continue
                 begin=perf_counter()
                 compiled=compile_view(source,plan,stream=True,content_hasher=lambda c:writer.content_hash(c,wire(c)))
                 add_timing(timings,"compose",perf_counter()-begin)
