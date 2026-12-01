@@ -123,10 +123,11 @@ class M2Tests(unittest.TestCase):
         entries={"name":[("item-"+str(i).zfill(5),root+"/summary/00001.html#r-"+format(i,"064x")) for i in range(600)]}
         navigation(store,doc,{"unknown_domains":[]},entries)
         paths=[p for p in store.assets if "/nav/name/" in p]
-        self.assertEqual(len(paths),3)
+        self.assertEqual(len(paths),2)
+        self.assertEqual(sum((store.root/p).read_text().count("<li>") for p in paths),600)
         for path in paths:
             html=(store.root/path).read_text()
-            self.assertEqual(html.count("<li>"),200)
+            self.assertLessEqual(html.count("<li>"),512)
             self.assertIn("../../summary/00001.html#r-",html)
             self.assertLessEqual(len(html.encode()),96*1024)
 

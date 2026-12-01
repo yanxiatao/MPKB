@@ -1,9 +1,26 @@
 """Plain HTML effective summaries and bounded semantic navigation."""
-from html import escape
+from html import escape,unescape
+import re
 import base64
 import json
 from collections import defaultdict
 from protocol.strict import canonical,digest,fail
+
+# Separate physical HTML bytes from text visible to an ordinary reader.
+HTML_TARGET=80*1024
+HTML_HARD=96*1024
+VISIBLE_TARGET=28*1024
+VISIBLE_HARD=32*1024
+_TAG=re.compile(r"<[^>]*>")
+def visible_size(body):
+    # Only compiler-generated escaped markup enters here.
+    return len(unescape(_TAG.sub(" ",body)).encode("utf-8"))
+
+def bounded_page(title,body):
+    raw=page(title,body)
+    if len(raw)>HTML_HARD or visible_size(body)>VISIBLE_HARD:
+        fail("fixed HTML page budget")
+    return raw
 
 def esc(s):return escape(str(s),quote=True)
 def compact_hash(h):
@@ -81,9 +98,9 @@ def documents(store,view,items,revision,instance):
     results={};pages=[]
     # Group by output/title for direct acquisition navigation. Stable row hash
     # avoids accidental anchor collisions, including condition cells.
-    batch=[];size=0;page_no=0
+    batch=[];size=visible=0;page_no=0
     def flush():
-        nonlocal batch,size,page_no
+        nonlocal batch,size,visible,page_no
         if not batch:return
         path=root+"/summary/"+str(page_no).zfill(5)+".html";page_no+=1
         parts=["<h1>有效知识摘要</h1><p>"+esc(context)+"</p><p>固定知识修订，可能已被替代。"+link(path,current,"核对当前知识")+" · "+link(path,index,"返回固定导航")+"</p>"]
@@ -92,9 +109,8 @@ def documents(store,view,items,revision,instance):
             parts.append(article)
             s=row["semantic"]
             results[row["row_hash"]]={"path":path,"anchor":anchor,"page":page_no-1,"label":row["summary"]["title"]+" · "+s["state"]+" / "+s["applicability"]+(" · "+str(s["cell"]) if s["cell"] is not None else "")}
-        raw=page(context,"".join(parts))
-        if len(raw)>96*1024:fail("HTML file budget")
-        store.put(path,raw,"docs");pages.append(path);batch=[];size=0
+        raw=bounded_page(context,"".join(parts))
+        store.put(path,raw,"docs");pages.append(path);batch=[];size=visible=0
     for row in items:
         title=row["summary"]["title"]
         s,c=row["semantic"],row["content"]
@@ -110,10 +126,10 @@ def documents(store,view,items,revision,instance):
         if c["type"]=="mpkb:external_resource":
             article+='<p><a rel="noopener noreferrer" href="'+esc(c["payload"]["url"])+'">外部参考链接（未自动验证正文）</a></p>'
         article+="</article>"
-        n=len(article.encode())
-        if n>30*1024:fail("single HTML article exceeds M2 limit; split source document")
-        if batch and (size+n>28*1024 or len(batch)>=64):flush()
-        batch.append((row,article));size+=n
+        n=len(article.encode());v=visible_size(article)
+        if n>HTML_TARGET or v>VISIBLE_TARGET:fail("single HTML article exceeds M2 limit; split source document")
+        if batch and (size+n>HTML_TARGET or visible+v>VISIBLE_TARGET or len(batch)>=256):flush()
+        batch.append((row,article));size+=n;visible+=v
     flush()
     return {"root":root,"index":index,"current":current,"context":context,"targets":results,"summary_pages":pages}
 
@@ -129,9 +145,9 @@ def navigation(store,doc,view,entries):
         for label,dest in sorted(set(values)):
             dest,anchor=dest.split("#",1)
             entry="<li>"+link(prototype,dest,label,anchor)+"</li>"
-            n=len(entry.encode());v=len(label.encode())
-            if n>48*1024 or v>24*1024:fail("single navigation entry exceeds budget")
-            if part and (size+n>48*1024 or visible+v>24*1024 or len(part)>=200):
+            n=len(entry.encode());v=visible_size(entry)
+            if n>HTML_TARGET or v>VISIBLE_TARGET:fail("single navigation entry exceeds budget")
+            if part and (size+n>HTML_TARGET or visible+v>VISIBLE_TARGET or len(part)>=512):
                 chunks.append(part);part=[];size=0;visible=0
             part.append((label,entry));size+=n;visible+=v
         if part:chunks.append(part)
@@ -139,8 +155,7 @@ def navigation(store,doc,view,entries):
             path=root+"/nav/"+kind+"/"+str(i).zfill(5)+".html"
             body="<h1>"+esc(kind)+"</h1><p>"+esc(doc["context"])+"</p><p>"+link(path,doc["index"],"固定导航")+"</p><ul>"
             body+="".join(entry for label,entry in chunk)+"</ul>"
-            raw=page(kind,body)
-            if len(raw)>96*1024:fail("navigation HTML budget")
+            raw=bounded_page(kind,body)
             store.put(path,raw,"docs")
             nav.append((kind,chunk[0][0],chunk[-1][0],path))
     # The initial pack landing page is bounded, with a second-level directory
@@ -153,8 +168,7 @@ def navigation(store,doc,view,entries):
         body="<h1>知识名称及关系导航</h1><p>"+esc(doc["context"])+"</p><p>"+link(path,index,"返回固定首页")+"</p><ul>"
         for kind,a,b,dest in chunk:body+="<li>"+link(path,dest,kind+"："+a+" ～ "+b)+"</li>"
         body+="</ul>"
-        raw=page(doc["context"],body)
-        if len(raw)>96*1024:fail("directory HTML budget")
+        raw=bounded_page(doc["context"],body)
         store.put(path,raw,"docs")
         sections.append((chunk[0][0]+"："+chunk[0][1],chunk[-1][0]+"："+chunk[-1][2],path))
     body="<h1>"+esc(doc["context"])+"</h1><p>固定有效知识；不是游戏完整性保证。"+link(index,doc["current"],"核对当前知识")+"</p>"
@@ -165,6 +179,5 @@ def navigation(store,doc,view,entries):
     else:
         for a,b,path in sections:body+="<li>"+link(index,path,a+" ～ "+b)+"</li>"
     body+="</ul>"
-    raw=page(doc["context"],body)
-    if len(raw)>96*1024:fail("view landing HTML budget")
+    raw=bounded_page(doc["context"],body)
     store.put(index,raw,"docs")

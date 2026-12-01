@@ -41,7 +41,7 @@ class ObjectIndexTests(unittest.TestCase):
             self.assertEqual(set(m["indexes"]),{"object","name","identity"})
             sm=loads((Path(tmp)/m["summary_map"]["path"]).read_bytes())
             self.assertEqual(sum(p["count"] for pages in sm["buckets"].values() for p in pages),30)
-            self.assertTrue(all(p["locator"]["bytes"]<=96*1024 for pages in sm["buckets"].values() for p in pages))
+            self.assertTrue(all(p["locator"]["bytes"]<=256*1024 for pages in sm["buckets"].values() for p in pages))
 
     def test_semantic_readback_rejects_validly_hashed_missing_key(self):
         from core.index_verify import verify_view
@@ -95,3 +95,40 @@ class ObjectIndexTests(unittest.TestCase):
             self.assertEqual(writer.hash_hits,1)
             invalid={"values":(1,2,3)}
             with self.assertRaises(ProtocolError):writer.content_hash(invalid,wire(invalid))
+
+    def test_relation_continuations_share_physical_page(self):
+        from core.adjacency import RelationDocs
+        from core.documents import visible_size,HTML_HARD,VISIBLE_HARD
+        with tempfile.TemporaryDirectory() as tmp:
+            st=Store(tmp)
+            root="docs/test/"+"a"*64
+            doc={"root":root,"index":root+"/index.html","current":"views-current/test/index.html","context":"Test"}
+            rd=RelationDocs(st,doc)
+            # Several unrelated objects share one file but retain distinct fixed anchors.
+            addresses=[rd.add("o-"+str(i),"object "+str(i),["<li>entry</li>"]*20) for i in range(10)]
+            rd.flush()
+            self.assertEqual(len(set(p for p,_ in addresses)),1)
+            self.assertEqual(len(set(a for _,a in addresses)),10)
+            for path,anchor in addresses:
+                body=(st.root/path).read_text()
+                self.assertIn('id="'+anchor+'"',body)
+                self.assertLessEqual(len(body.encode()),HTML_HARD)
+                self.assertLessEqual(visible_size(body.split("<main>",1)[1].split("</main>",1)[0]),VISIBLE_HARD)
+    def test_capacity_counts_complete_upload_tree(self):
+        from core.capacity import pages_capacity
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"index.html").write_text("ok")
+            (root/".hidden").write_text("metadata")
+            (root/"data").mkdir()
+            (root/"data"/"asset.json").write_text("{}")
+            stats=pages_capacity(root,max_files=4,reserve_files=2)
+            self.assertEqual(stats["files"],3)
+            self.assertTrue(stats["within_platform_limits"])
+            self.assertFalse(stats["fits_reserved_budget"])
+            self.assertEqual(stats["remaining_files"],1)
+            stats=pages_capacity(root,max_files=2,reserve_files=0)
+            self.assertFalse(stats["within_platform_limits"])
+            from protocol.strict import ProtocolError
+            (root/"symlink").symlink_to(root/"index.html")
+            with self.assertRaises(ProtocolError):pages_capacity(root)

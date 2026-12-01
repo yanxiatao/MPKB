@@ -12,6 +12,7 @@ from protocol.strict import canonical,sha256,loads
 from protocol.model import normalize_payload,_claim_fingerprint_normalized
 from core.build import build
 from core.publish import publish,pointer
+from core.capacity import pages_capacity
 from fixtures.synthetic import make,record,exact,h
 from tools.benchmark import make_view
 
@@ -101,6 +102,7 @@ def run(n,batch_size,publish_release=True):
                 "stage_seconds":{k:round(v,3) for k,v in stages.items()},
                 "staged_bytes":size_tree(stage),"public_bytes":size_tree(public),
                 "archive_bytes":size_tree(archive),
+                "pages_capacity":pages_capacity(public) if publish_release else pages_capacity(stage),
                 "sampled_workspace_peak_bytes":peak[0],
                 "peak_rss_kib_linux":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                 "published":publish_release,"synthetic":True,

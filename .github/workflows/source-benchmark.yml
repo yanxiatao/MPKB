@@ -1,8 +1,8 @@
-name: MPKB full source and physical performance
+name: MPKB low-file-count performance
 on:
   workflow_dispatch:
   push:
-    branches: [m2-source]
+    branches: [m2-files]
     paths:
       - 'core/*.py'
       - 'protocol/**'
@@ -45,7 +45,7 @@ jobs:
           path: |
             physical-10k.json
             source-10k.json
-  bench-single-100k:
+  bench-multi-100k:
     needs: bench-10k
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -59,7 +59,30 @@ jobs:
           node-version: '22'
       - run: python -m pip install -r protocol/requirements.txt
       - run: npm install --no-audit --no-fund
-      - name: Previously canceled single-pack physical test
+      - name: Ten packs, 100k rows with low-file layout
+        run: python -m tools.benchmark --rows 100000 --query --output physical-multi.json
+      - name: File-count target for ten packs
+        run: python -c 'import json; d=json.load(open("physical-multi.json")); assert d["unique_paths"]<=5000, d["unique_paths"]'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-multi-100k
+          path: physical-multi.json
+  bench-single-100k:
+    needs: bench-multi-100k
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r protocol/requirements.txt
+      - run: npm install --no-audit --no-fund
+      - name: Single-pack 100k low-file-count benchmark
         run: python -m tools.benchmark --rows 100000 --rows-per-pack 100000 --query --output physical-single.json
       - uses: actions/upload-artifact@v4
         if: always()

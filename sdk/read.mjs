@@ -239,7 +239,7 @@ class Session{
     for(const p of pages){
       if(!Number.isSafeInteger(p.count)||p.count<1)fail("summary count");
       if(row>=p.count){row-=p.count;continue}
-      if(p.locator.bytes>96*1024)fail("summary block too large");
+      if(p.locator.bytes>256*1024)fail("summary block too large");
       b.summaryPages??=new Map();
       let block=b.summaryPages.get(p.locator.hash);
       if(!block){

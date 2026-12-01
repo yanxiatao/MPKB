@@ -17,7 +17,7 @@
 | Knowledge Summary | 默认共享一次的摘要及定位、必要局部覆盖 | 摘要 S |
 | Documents | 唯一玩家/LLM HTML、聚合对象/知识及导航 | H |
 
-STATIC-INDEX 定义页内编码；CSR 非必选。Content/Row 目标256–512 KiB、硬1 MiB；索引目标64–128 KiB、硬512 KiB；摘要初始≤96 KiB。JSON 初版、二进制按实测。实际字节/节点/深度/请求/工作区有界。
+STATIC-INDEX 定义页内编码；CSR 非必选。文件数优先布局 Content/Row 目标768 KiB、硬1 MiB；索引目标384 KiB、硬512 KiB；共享摘要硬256 KiB。按实际编码字节复核；允许更高读放大但仍受 QUERY 硬预算。JSON 初版、二进制按实测。实际字节/节点/深度/请求/工作区有界。
 
 Content hash 只证明正文一致；row_hash 绑定完整有效语义、命题、目标、条件、状态、解析、证据及 content_hash，公共字段可抽取但展开须一致。局部 ID、物理路径及相同正文不是有效身份。物理 SHA-256 覆盖 HTTP 解码字节。HTML 固定 doc_revision 路径，清单校验字节；View ID 用 BUILD 有界逻辑哈希，与物理布局独立。
 

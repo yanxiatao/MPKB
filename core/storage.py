@@ -7,10 +7,11 @@ from protocol.strict import canonical,digest,sha256,fail,loads,check_tree
 from .documents import compact_hash
 from protocol.model import key
 
-BLOCK_TARGET=384*1024
+BLOCK_TARGET=768*1024
 BLOCK_HARD=1024*1024
-INDEX_TARGET=96*1024
+INDEX_TARGET=384*1024
 INDEX_HARD=512*1024
+SUMMARY_TARGET=256*1024
 
 def norm_name(s):
     # M2 exact aliases only; deterministic ASCII case fold; no Unicode

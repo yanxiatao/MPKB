@@ -103,7 +103,7 @@ def run(total,rows_per_pack,probe=False):
 
 def gate(result):
     # Initial engineering thresholds, not production capacity guarantees.
-    limits={"wall_seconds":25,"total_bytes":90*1024*1024,"unique_paths":1500}
+    limits={"wall_seconds":25,"total_bytes":90*1024*1024,"unique_paths":500}
     if result["rows"]!=10000 or result["rows_per_pack"]!=10000:
         raise ValueError("gate requires 10k rows in one view")
     checks={k:{"actual":result[k],"limit":v,"pass":result[k]<=v} for k,v in limits.items()}

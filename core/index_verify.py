@@ -50,7 +50,7 @@ def verify_view(root,manifest,closure,checked,rules):
             check(isinstance(pages,list) and bool(pages),"summary bucket pages")
             pos=0
             for p in pages:
-                check(type(p.get("count")) is int and p["count"]>0 and p["locator"]["bytes"]<=96*1024,"summary page budget")
+                check(type(p.get("count")) is int and p["count"]>0 and p["locator"]["bytes"]<=256*1024,"summary page budget")
                 v=asset(p["locator"],"mpkb-summary/2")
                 check(isinstance(v.get("rows"),list) and len(v["rows"])==p["count"],"summary page count")
                 for r in v["rows"]:

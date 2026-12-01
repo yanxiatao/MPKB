@@ -34,7 +34,7 @@ def write_view(store,writer,meta,instance,w,*,timings=None,content_ready=False):
         add_timing(timings,name,now-begin);begin=now
     n=w.count()
     view_id=logical_view(meta,w.hashes(),RULES)
-    revision=digest("doc-revision",{"view_id":view_id,"instance":instance,"rules":RULES,"renderer":"compact-html/1"})[7:]
+    revision=digest("doc-revision",{"view_id":view_id,"instance":instance,"rules":RULES,"renderer":"coalesced-html/2"})[7:]
     mark("logical_hash")
     locators=writer.locators if content_ready else writer.add_sorted(w.contents())
     mark("content")

@@ -27,3 +27,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory public-knowledge
 ## 紧凑索引后续优化
 
 [第二轮实测及同机对照](../research/performance-compact-index.md)。实现局部 shape/string 字典、无损紧凑哈希/文档页号、聚合 HTML、阶段计时和有界内容哈希缓存。完整源编译与真实负载仍待验收；未合入 main。
+
+## 文件数优先候选布局
+
+大块机器索引（384 KiB 目标/512 KiB 硬上限）、256 KiB 摘要、768 KiB 数据块和跨对象共享 HTML 续页；可见正文仍限制32 KiB。最终 Pages 上传目录预检：`python -m core pages-capacity --root <upload-dir>`。默认20000文件、预留4000及25 MiB单文件限制，非实际账户配额保证。历史发布保留策略不变。本轮测试结果以 Actions 为准。

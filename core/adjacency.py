@@ -14,9 +14,10 @@ import hashlib
 from functools import lru_cache
 from itertools import groupby, islice
 from protocol.strict import canonical, digest, fail
-from .storage import (wire, CompactPage, INDEX_TARGET, INDEX_HARD,
+from .storage import (wire, CompactPage, INDEX_TARGET, INDEX_HARD, SUMMARY_TARGET,
                       norm_name, label_ref)
-from .documents import summary, esc, link, page, navigation, display_value, anchor_id
+from .documents import (summary, esc, link, page, navigation, display_value, anchor_id,
+                        bounded_page, visible_size, HTML_TARGET, VISIBLE_TARGET)
 from .packing import packed_entries
 
 ROOTS=("object","name","identity")
@@ -204,10 +205,10 @@ def write_summary_map(store,items,targets,documents):
             for h in chunk:p.hit(h)
             value=p.envelope("mpkb-summary/2")
             n=len(wire(value))
-            if n>INDEX_TARGET:
+            if n>SUMMARY_TARGET:
                 if len(chunk)==1:fail("single summary exceeds budget")
                 mid=len(chunk)//2;emit(chunk[:mid]);emit(chunk[mid:]);return
-            loc=store.block("index/summary",value,"index",INDEX_TARGET)
+            loc=store.block("index/summary",value,"index",SUMMARY_TARGET)
             pages.append({"count":len(chunk),"locator":loc})
             for j,h in enumerate(chunk):refs[h["row_hash"]]=[int(bucket,16),offset+j]
             offset+=len(chunk)
@@ -216,7 +217,7 @@ def write_summary_map(store,items,targets,documents):
             h={"row_hash":rh,"summary":i["summary"],"target":targets[rh],
                "document":documents[rh],"matches":[]}
             n=192+i.get("summary_bytes",0) if "summary_bytes" in i else 192+len(wire(i["summary"]))
-            if part and size+n>INDEX_TARGET:emit(part);part=[];size=512
+            if part and size+n>SUMMARY_TARGET*2:emit(part);part=[];size=512
             part.append(h);size+=n
         if part:emit(part)
         buckets[bucket]=pages
@@ -237,7 +238,7 @@ def relation_pages(store,values):
         if n>INDEX_HARD-128:fail("single relation entry too large")
         if part and size+n>INDEX_TARGET:emit()
         part.append(v);size+=n;count+=1
-    if not pages and size<=4096:return [count,part]
+    if not pages and size<=12*1024:return [count,part]
     emit()
     while len(pages)>128:
         pages=[{"count":sum(x["count"] for x in pages[i:i+128]),
@@ -257,10 +258,10 @@ def radix(store,db,root,code=0,depth=0):
     where="root=? AND h>=? AND h<?"
     args=(root,lower,upper)
     count,n=db.execute("SELECT count(*),coalesce(sum(length(k)+length(v)+5),0) FROM entries WHERE "+where,args).fetchone()
-    if n<=192*1024 or count<=1 or depth==128:
+    if n<=768*1024 or count<=1 or depth==128:
         entries=[[json.loads(k),json.loads(v)] for k,v in db.execute("SELECT k,v FROM entries WHERE "+where+" ORDER BY h,k",args)]
         value=packed_entries("mpkb-object-leaf/2",entries,kind=root)
-        if len(wire(value))<=128*1024 or count<=1 or depth==128:
+        if len(wire(value))<=INDEX_TARGET or count<=1 or depth==128:
             return store.block("index/"+root,value,"index",INDEX_HARD)
     children={}
     for ch in range(4):
@@ -274,16 +275,16 @@ def radix(store,db,root,code=0,depth=0):
 class ObjectDocs:
     """Aggregate many object anchors per file; link to one primary knowledge article."""
     def __init__(self,store,doc,w):
-        self.store=store;self.doc=doc;self.w=w;self.batch=[];self.size=0;self.number=0
+        self.store=store;self.doc=doc;self.w=w;self.batch=[];self.size=self.visible=0;self.number=0
     def flush(self):
         if not self.batch:return
         path=self.doc["root"]+"/objects/"+str(self.number).zfill(6)+".html"
         self.number+=1
         body="<h1>对象关系</h1><p>"+esc(self.doc["context"])+"</p><p>"+link(path,self.doc["index"],"固定导航")+" · "+link(path,self.doc["current"],"核对当前知识")+"</p>"
         body+="".join(x[2] for x in self.batch)
-        self.store.put(path,page("对象关系",body),"docs")
+        self.store.put(path,bounded_page("对象关系",body),"docs")
         self.w.db.executemany("INSERT INTO object_docs VALUES (?,?,?)",((k,path,a) for k,a,_ in self.batch))
-        self.batch=[];self.size=0
+        self.batch=[];self.size=self.visible=0
     def add(self,k,h,ref,state,sections):
         anchor=anchor_id("o",h)
         # The fixed page header identifies the complete target/revision once.
@@ -293,15 +294,52 @@ class ObjectDocs:
         elif isinstance(ref,list):description=" · ".join(display_value(v) for v in ref[:-1])
         else:description=display_value(ref)
         article='<article id="'+anchor+'"><h2>'+esc(object_label(ref))+'</h2><p><small>'+esc(state+" · "+description)+'</small></p>'+sections+"</article>"
-        n=len(article.encode())
-        if n>30*1024:fail("object article exceeds budget")
-        if self.batch and (self.size+n>28*1024 or len(self.batch)>=100):self.flush()
-        self.batch.append((k,anchor,article));self.size+=n
+        n=len(article.encode());v=visible_size(article)
+        if n>HTML_TARGET or v>VISIBLE_TARGET:fail("object article exceeds budget")
+        if self.batch and (self.size+n>HTML_TARGET or self.visible+v>VISIBLE_TARGET or len(self.batch)>=512):self.flush()
+        self.batch.append((k,anchor,article));self.size+=n;self.visible+=v
+
+class RelationDocs:
+    """Coalesce continuation sections of different objects into bounded HTML.
+
+    A returned address is fixed before writing the page. Every section has
+    its own full-object-hash + direction + segment anchor. No JS or Range.
+    """
+    def __init__(self,store,doc):
+        self.store=store;self.doc=doc
+        self.parts=[];self.size=self.visible=self.number=0
+    def path(self):
+        return self.doc["root"]+"/relations/"+str(self.number).zfill(6)+".html"
+    def flush(self):
+        if not self.parts:return
+        path=self.path()
+        body="<h1>对象关系续读</h1><p>"+esc(self.doc["context"])+"</p><p>"+link(path,self.doc["index"],"固定导航")+" · "+link(path,self.doc["current"],"核对当前知识")+"</p>"+"".join(self.parts)
+        self.store.put(path,bounded_page("对象关系续读",body),"docs")
+        self.number+=1;self.parts=[];self.size=self.visible=0
+    def add(self,anchor,label,entries):
+        article='<article id="'+anchor+'"><h2>'+esc(label)+'</h2><ul>'+"".join(entries)+"</ul></article>"
+        n=len(article.encode());v=visible_size(article)
+        if n>HTML_TARGET or v>VISIBLE_TARGET:fail("relation HTML section budget")
+        if self.parts and (self.size+n>HTML_TARGET or self.visible+v>VISIBLE_TARGET or len(self.parts)>=512):self.flush()
+        dest=(self.path(),anchor)
+        self.parts.append(article);self.size+=n;self.visible+=v
+        return dest
+    def directory(self,base,label,links):
+        # Bounded hierarchical directory for exceptionally high degree objects.
+        level=0
+        while len(links)>64:
+            out=[]
+            for i in range(0,len(links),64):
+                a=base+"-dir-"+str(level)+"-"+str(i//64)
+                entries=["<li>"+link(self.path(),p,"第 "+str(i+j+1)+" 项",anchor)+"</li>" for j,(p,anchor) in enumerate(links[i:i+64])]
+                out.append(self.add(a,label+" · 续页导航",entries))
+            links=out;level+=1
+        return links
 
 def build_indexes(store,w,refs,doc,view):
     db=w.db;counts={};roots={}
     w.extract()
-    objdocs=ObjectDocs(store,doc,w)
+    objdocs=ObjectDocs(store,doc,w);reldocs=RelationDocs(store,doc)
     for root in ROOTS:
         nkeys=nhits=0
         cur=db.execute("SELECT h,k,dir,target,m FROM events WHERE root=? ORDER BY h,k,dir,target,m",(root,))
@@ -315,19 +353,17 @@ def build_indexes(store,w,refs,doc,view):
                         state=next((s for s in ("registered","unresolved","candidate","referenced") if s in states),"referenced")
                         continue
                     # Create HTML continuation pages only when a relation is large.
-                    docs_part=[];docs_bytes=0;doc_links=[];page_no=0
+                    docs_part=[];docs_bytes=docs_visible=0;doc_links=[];page_no=0
                     object_path=doc["root"]+"/objects/000000.html"
                     def flush_docs():
-                        nonlocal docs_part,docs_bytes,page_no
+                        nonlocal docs_part,docs_bytes,docs_visible,page_no
                         if not docs_part:return
-                        path=doc["root"]+"/relations/"+anchor_id("o",h)+"-"+d+"-"+str(page_no).zfill(5)+".html"
+                        anchor=anchor_id("o",h)+"-"+d+"-"+str(page_no)
                         page_no+=1
-                        body="<h1>"+esc(object_label(key)+" · "+d)+"</h1><p>"+esc(doc["context"])+"</p><p>"+link(path,doc["index"],"固定导航")+"</p><ul>"+"".join(docs_part)+"</ul>"
-                        # Relative links generated from a same-depth object page.
-                        store.put(path,page(d,body),"docs");doc_links.append(path)
-                        docs_part=[];docs_bytes=0
+                        doc_links.append(reldocs.add(anchor,object_label(key)+" · "+d+" · "+str(page_no),docs_part))
+                        docs_part=[];docs_bytes=docs_visible=0
                     def values():
-                        nonlocal docs_bytes
+                        nonlocal docs_bytes,docs_visible
                         for target,group2 in groupby(group,key=lambda x:x[3]):
                             rh=target.decode("ascii")
                             matches=[json.loads(x[4]) for x in group2 if x[4]!=b"null"]
@@ -337,24 +373,20 @@ def build_indexes(store,w,refs,doc,view):
                                 caption+=" · "+"; ".join(" ".join(str(v) for k,v in m.items() if k not in ("position","declared_scope")) for m in matches)
                             entry="<li>"+link(object_path,loc["path"],caption,loc["anchor"])+"</li>"
                             # From /relations/ and /objects/ both paths have same depth.
-                            b=len(entry.encode())
-                            if b>24*1024:fail("relation HTML entry exceeds budget")
-                            if docs_part and (docs_bytes+b>24*1024 or len(docs_part)>=150):flush_docs()
-                            docs_part.append(entry);docs_bytes+=b
+                            b=len(entry.encode());v=visible_size(entry)
+                            if b>HTML_TARGET-2048 or v>VISIBLE_TARGET-2048:fail("relation HTML entry exceeds budget")
+                            if docs_part and (docs_bytes+b>64*1024 or docs_visible+v>24*1024 or len(docs_part)>=512):flush_docs()
+                            docs_part.append(entry);docs_bytes+=b;docs_visible+=v
                             yield [*refs[rh],matches]
                     rel=relation_pages(store,values());directions[d]=rel;nhits+=rel[0]
-                    if not doc_links and docs_bytes<=12*1024 and len(docs_part)<=64 and sum(len(x.encode()) for x in sections)+docs_bytes<=20*1024:
+                    if (not doc_links and docs_bytes<=24*1024 and docs_visible<=12*1024
+                        and sum(len(x.encode()) for x in sections)+docs_bytes<=48*1024
+                        and sum(visible_size(x) for x in sections)+docs_visible<=20*1024):
                         sections.append("<h3>"+esc(d)+"</h3><ul>"+"".join(docs_part)+"</ul>")
                     else:
                         flush_docs()
-                        # Avoid unbounded object articles; one directory for a large group.
-                        if len(doc_links)>64:
-                            path=doc["root"]+"/relations/"+anchor_id("o",h)+"-"+d+"-index.html"
-                            body="<h1>"+esc(d)+"</h1><p>"+esc(doc["context"])+"</p><ul>"+"".join("<li>"+link(path,p,"第 "+str(j+1)+" 页")+"</li>" for j,p in enumerate(doc_links))+"</ul>"
-                            raw=page(d,body)
-                            if len(raw)>96*1024:fail("relation HTML directory budget")
-                            store.put(path,raw,"docs");doc_links=[path]
-                        sections.append("<h3>"+esc(d)+" ("+str(rel[0])+")</h3><ul>"+"".join("<li>"+link(object_path,p,"关系页 "+str(j+1))+"</li>" for j,p in enumerate(doc_links))+"</ul>")
+                        doc_links=reldocs.directory(anchor_id("o",h)+"-"+d,object_label(key)+" · "+d,doc_links)
+                        sections.append("<h3>"+esc(d)+" ("+str(rel[0])+")</h3><ul>"+"".join("<li>"+link(object_path,p,"关系页 "+str(j+1),a)+"</li>" for j,(p,a) in enumerate(doc_links))+"</ul>")
                 value=[state,directions]
                 objdocs.add(k,h,key,state,"".join(sections))
             else:
@@ -367,7 +399,7 @@ def build_indexes(store,w,refs,doc,view):
                             yield [1,*ref] if root=="name" else [*ref,[]]
                 value=relation_pages(store,candidates());nhits+=value[0]
             db.execute("INSERT INTO entries VALUES (?,?,?,?)",(root,h,k,wire(value)))
-        if root=="object":objdocs.flush()
+        if root=="object":objdocs.flush();reldocs.flush()
         db.commit()
         roots[root]=radix(store,db,root);counts[root]={"keys":nkeys,"postings":nhits}
     # Names link to object anchors or one knowledge article; no alias×relations.
