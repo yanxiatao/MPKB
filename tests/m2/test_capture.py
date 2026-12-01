@@ -11,7 +11,7 @@ from core.adjacency import workspace
 from protocol.compose import compose
 from protocol.model import normalize_record
 from tools.installed_resources import Installed
-from tools.gtnh_export_benchmark import Words,ref as export_ref,decimal
+from tools.gtnh_export_benchmark import Words,ref as export_ref,decimal,source_id,decode_source_id,DiskRecords
 
 class CaptureTests(unittest.TestCase):
     def test_unresolved_base_retained_but_not_positive(self):
@@ -70,3 +70,22 @@ class CaptureTests(unittest.TestCase):
             with self.assertRaises(ValueError):Words(p)
         self.assertNotEqual(export_ref("item","i:IC2:item:0"),export_ref("item","i:ic2:item:0"))
         self.assertEqual(decimal(25,100),"0.25")
+
+    def test_compact_source_identity_and_spool(self):
+        cases=["i:IC2:itemCellEmpty:0","i:ic2:itemCellEmpty:0","i:ic2:item_celleMpty:0","i:_49:abc/def:0","f:测试:fluid"]
+        ids=[source_id(x) for x in cases]
+        self.assertEqual(len(set(ids)),len(cases))
+        self.assertEqual([decode_source_id(x) for x in ids],cases)
+        long="i:"+"A_"*200
+        self.assertTrue(source_id(long).startswith("mpkb:h/"))
+        self.assertLessEqual(len(source_id(long)),240)
+        with self.assertRaises(ValueError):decode_source_id(source_id(long))
+        with TemporaryDirectory() as d:
+            records=DiskRecords(Path(d)/"records.sqlite")
+            try:
+                rows=[({"id":"a","payload":{"ordered":[1,2],"name":"中文"}},True),({"id":"b"},False)]
+                for r in rows:records.append(r)
+                self.assertEqual(len(records),2)
+                self.assertEqual(list(records),rows)
+                self.assertEqual(list(records),rows)
+            finally:records.close()

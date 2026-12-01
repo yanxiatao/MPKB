@@ -17,9 +17,14 @@ import json
 from pathlib import Path
 import struct
 import tempfile
+import sqlite3
+import resource
+import subprocess
 from time import perf_counter
-from core.build import build_view
-from core.storage import Store,ContentWriter
+from core.build import build_view,finish_release
+from core.publish import verify
+from core.capacity import pages_capacity
+from core.storage import Store,ContentWriter,wire
 from protocol.strict import sha256,ProtocolError
 from .benchmark_real_packs import Extraction,compact,assets_stats,emit,digest_text
 
@@ -72,11 +77,55 @@ class Words:
         v=struct.unpack_from("<d",self.raw,pos*4)[0]
         return {"value":repr(v),"float64_hex":self.raw[pos*4:pos*4+8].hex()}
 
+def source_id(raw):
+    # Reversible UTF-8 byte escaping; ':' becomes '/', '_' and '/' must be
+    # escaped, as must uppercase bytes. Distinct prefixes separate reversible
+    # strings from full-digest fallback (long native IDs are kept in entities).
+    encoded="".join(chr(b) if b in b"abcdefghijklmnopqrstuvwxyz0123456789.-" else "/" if b==58 else "_%02x"%b
+                    for b in raw.encode("utf-8"))
+    return "mpkb:v/"+encoded if len(encoded)<=233 else "mpkb:h/"+digest_text(raw)
+
+def decode_source_id(id):
+    if not id.startswith("mpkb:v/"):raise ValueError("non-reversible source ID")
+    encoded=id[7:];out=bytearray();i=0
+    while i<len(encoded):
+        c=encoded[i];i+=1
+        if c=="_":
+            if i+2>len(encoded):raise ValueError("invalid escape")
+            out.append(int(encoded[i:i+2],16));i+=2
+        else:out.append(58 if c=="/" else ord(c))
+    raw=out.decode("utf-8")
+    if source_id(raw)!=id:raise ValueError("noncanonical source ID")
+    return raw
+
 def ref(kind,raw):
-    # Never lower-case away native legacy identity or NBT distinctions.
+    # Source-local coordinate, NOT an original Minecraft registry/provider.
     registry={"item":"mpkb:exported_item","fluid":"mpkb:exported_fluid","collection":"mpkb:exported_ingredient_group"}[kind]
     return {"kind":"collection" if kind=="collection" else "resource","registry":registry,
-            "id":"mpkb:"+digest_text(raw),"provider":PROVIDER}
+            "id":source_id(raw),"provider":PROVIDER}
+
+class DiskRecords:
+    """Disposable append-only extraction spool; no source-supplied hashes
+    trusted, no DB contents published. Retains normalized row bytes exactly."""
+    def __init__(self,path):
+        self.path=Path(path);self.db=sqlite3.connect(path)
+        self.db.executescript("""
+            PRAGMA journal_mode=OFF;
+            PRAGMA synchronous=OFF;
+            PRAGMA cache_size=-8192;
+            CREATE TABLE records(seq INTEGER PRIMARY KEY, raw BLOB, uncertain INTEGER);
+        """)
+        self.n=0
+    def append(self,pair):
+        r,unknown=pair
+        self.db.execute("INSERT INTO records(raw,uncertain) VALUES (?,?)",(wire(r),int(unknown)))
+        self.n+=1
+    def __iter__(self):
+        self.db.commit()
+        for raw,uncertain in self.db.execute("SELECT raw,uncertain FROM records ORDER BY seq"):
+            yield json.loads(raw),bool(uncertain)
+    def __len__(self):return self.n
+    def close(self):self.db.close()
 
 def decimal(n,scale=1):
     return format((Decimal(n)/scale).normalize(),"f")
@@ -95,7 +144,8 @@ class GTNH(Extraction):
             self.types_by_ptr[pos]={"name":name,"category":category,"ordered":w.i(pos+4)!=1,
                                   "dimensions":list(w.array(pos+2)),
                                   "recipe_type":"mpkb:exported/"+digest_text(category+"\0"+name+"\0"+str(pos))}
-        self.goods={};self.groups=set()
+        self.goods={};self.groups=set();self.coordinates={}
+        self.inventory_items=None;self.inventory_fluids=None;self.inventory_groups=None
     def source_ref(self,path):return URL
     def id_at(self,p):return self.w.string(p+4)
     def scan_inventory(self):
@@ -143,11 +193,16 @@ class GTNH(Extraction):
                        "referenced_fluids":len(fluids),"referenced_groups":len(groups)})
         if (counts["root_items"],counts["recipes"],counts["recipe_types"])!=(41091,190080,154) or counts["referenced_fluids"]!=1542 or counts["ore_dictionaries"]!=625:
             raise ValueError("unexpected fixed dataset inventory")
+        self.inventory_items=items;self.inventory_fluids=fluids;self.inventory_groups=groups
         return {"counts":dict(counts),"recipes_by_type":dict(sorted(types.items()))}
+    def coordinate(self,kind,raw):
+        r=ref(kind,raw);key=(kind,r["id"])
+        if self.coordinates.setdefault(key,raw)!=raw:raise ValueError("source coordinate collision")
+        return r
     def goods_ref(self,kind,p):
         k=(kind,p)
         if k in self.goods:return self.goods[k]
-        w=self.w;raw=self.id_at(p);r=ref(kind,raw)
+        w=self.w;raw=self.id_at(p);r=self.coordinate(kind,raw)
         self.goods[k]=r
         details={"export_id":raw,"mod":w.string(p+6),"internal_name":w.string(p+7),
                  "numeric_id":w.i(p+8),"unlocalized_name":w.string(p+11,True),"nbt":w.string(p+12,True)}
@@ -162,24 +217,27 @@ class GTNH(Extraction):
         self.add("goods","mpkb:entity",payload,PATH,"goods/"+kind+"/"+str(p),unknown=True)
         return r
     def group_ref(self,p):
-        r=ref("collection",self.id_at(p))
+        r=self.coordinate("collection",self.id_at(p))
         if p not in self.groups:
             self.groups.add(p)
             for i,item in enumerate(self.w.array(p+5)):
                 self.add("memberships","minecraft:membership",{"collection":r,"member":self.goods_ref("item",item),"match":"exact"},
                          PATH,"group/"+str(p)+"/"+str(i),unknown=True)
-            self.doc("group_names",self.id_at(p),self.id_at(p),PATH,"group/"+str(p)+"/name")
+            self.doc("group_names",self.id_at(p),compact({"export_id":self.id_at(p),"coordinate":r}),PATH,"group/"+str(p)+"/name")
         return r
     def recipe(self,p):
         w=self.w;rid=self.id_at(p);typ=self.types_by_ptr[w.pointer(p+6)]
-        packed=w.array(p+5);inputs=[];outputs=[];raw=[]
+        packed=w.array(p+5);inputs=[];outputs=[];raw=[];raw_full=[]
         for i in range(0,len(packed),5):
             k,g,slot,amount,prob=packed[i:i+5]
             if k==1:r=self.group_ref(g);unit="item"
             else:
                 r=self.goods_ref("fluid" if k in (2,4) else "item",g)
                 unit="mB" if k in (2,4) else "item"
-            raw.append({"kind":k,"goods":self.id_at(g),"slot":slot,"amount":amount,"raw_probability":prob})
+            # Participant identities are already present in the input/output
+            # lists; preserve original slot, order, amount and raw probability
+            # without another copy of every long source goods ID.
+            raw.append([k,slot,amount,prob]);raw_full.append([k,self.id_at(g),slot,amount,prob])
             q={"ref":r,"amount":str(amount) if amount>0 else "unknown","unit":unit}
             if k<=2:inputs.append({**q,"role":"consumes" if amount>0 else "requires"})
             else:
@@ -191,14 +249,14 @@ class GTNH(Extraction):
             gt_info={"voltage":w.i(gt),"duration_ticks":w.i(gt+1),"amperage":w.i(gt+2),
                      "tier":w.i(gt+3),"metadata":[{"key":w.string(q),"value":w.dbl(q+1)} for q in w.array(gt+4)],
                      "circuit_conflicts":w.i(gt+5),"special_value":w.i(gt+6)}
-        details=compact({"export_id":rid,"type":typ,"slots":raw,"gt":gt_info})
+        details=compact({"export_id":rid,"type":typ,"slot_encoding":"io-order/kind,slot,amount,raw_probability","slots":raw,"gt":gt_info})
         payload={"identity":{"kind":"source","producer":"shadowtheage-format5","key":digest_text(rid),"provider":PROVIDER},
                  "recipe_type":typ["recipe_type"],"inputs":inputs,"outputs":outputs,
                  "ordered":True,"source_details":details}
         if gt_info and gt_info["duration_ticks"]>=0:payload["processing_ticks"]=gt_info["duration_ticks"]
         # Size bound is based on the visible primary article as well as schema.
         if not outputs or len(inputs)>256 or len(outputs)>256 or len(details)>8192 or len(details.encode())+len(compact([inputs,outputs]).encode())>20000:
-            self.doc("unmodeled_recipes",typ["name"],details,PATH,"recipe/"+str(p))
+            self.doc("unmodeled_recipes",typ["name"],compact({"export_id":rid,"type":typ,"slot_encoding":"kind,export_id,slot,amount,raw_probability","slots":raw_full,"gt":gt_info}),PATH,"recipe/"+str(p))
             self.issues["unmodeled_recipe"]+=1
         else:self.add("recipes","minecraft:recipe",payload,PATH,"recipe/"+str(p),unknown=True)
     def sample(self,limit):
@@ -206,22 +264,62 @@ class GTNH(Extraction):
         # Deterministically cover the source list, not a convenient first category.
         for i in range(limit):self.recipe(self.recipe_pointers[i*n//limit])
         self.counts["sampled_recipes"]=limit
+        if limit==n:
+            # Full export must also retain goods with no recipe incidence.
+            for p in sorted(self.inventory_items):self.goods_ref("item",p)
+            for p in sorted(self.inventory_fluids):self.goods_ref("fluid",p)
+            for p in sorted(self.inventory_groups):self.group_ref(p)
+        expected=sum(v for k,v in self.counts.items() if k.startswith("rows_"))
+        if expected!=len(self.records):raise ValueError("extraction row accounting")
 
-def run(path,limit):
-    t=perf_counter();e=GTNH(path);inventory=e.scan_inventory();scan=perf_counter()-t
-    t=perf_counter();e.sample(limit);extract=perf_counter()-t
+def run(path,limit,verify_release=False):
     with tempfile.TemporaryDirectory(prefix="mpkb-gtnh-") as d:
-        st=Store(d);timings={};t=perf_counter()
-        v=build_view(st,ContentWriter(st),e.view(),"gtnh-export-benchmark",timings=timings)
-        return {"source":URL,"source_sha256":HASH,"version":"2.8.0","inventory":inventory,
-                "sampled_recipes":e.counts["sampled_recipes"],"rows":v["row_count"],"counts":dict(e.counts),
-                "unmodeled":dict(e.issues),"physical_assets":assets_stats(st.assets),
-                "scan_seconds":round(scan,3),"extraction_seconds":round(extract,3),"build_seconds":round(perf_counter()-t,3),
-                "stage_seconds":{k:round(x,3) for k,x in timings.items()},
-                "scope":"real public runtime export; diagnostic/source-local projection; no complete M1 or native provider proof; no unselected recipe data published"}
+        root=Path(d);spool=DiskRecords(root/"extract.sqlite")
+        try:
+            t=perf_counter();e=GTNH(path);inventory=e.scan_inventory();scan=perf_counter()-t
+            e.records=spool
+            t=perf_counter();e.sample(limit);spool.db.commit();extract=perf_counter()-t
+            extraction_rss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+            extract_bytes=spool.path.stat().st_size
+            # Raw decoded input + temporary reader caches are not needed for
+            # the physical phase. Keep only fixed metadata and spooled records.
+            view=e.view();counts=dict(e.counts);issues=dict(e.issues);expected=len(spool)
+            e.w=None;e.goods.clear();e.coordinates.clear();e.ids.clear()
+            e.item_pointers=e.fluid_pointers=e.ore_pointers=e.type_pointers=e.recipe_pointers=()
+            e.inventory_items=e.inventory_fluids=e.inventory_groups=None
+            st=Store(root/"stage");timings={};t=perf_counter()
+            v=build_view(st,ContentWriter(st),view,"gtnh-export-benchmark",timings=timings)
+            elapsed=perf_counter()-t
+            if v["row_count"]!=expected:raise ValueError("unexpected physical row loss")
+            physical=assets_stats(st.assets)
+            report={"source":URL,"source_sha256":HASH,"version":"2.8.0","inventory":inventory,
+                    "sampled_recipes":counts["sampled_recipes"],"rows":v["row_count"],"counts":counts,
+                    "unmodeled":issues,"physical_assets":physical,
+                    "scan_seconds":round(scan,3),"extraction_seconds":round(extract,3),"build_seconds":round(elapsed,3),
+                    "extraction_spool_bytes":extract_bytes,"extraction_peak_rss_kib_linux":extraction_rss,
+                    "stage_seconds":{k:round(x,3) for k,x in timings.items()},
+                    "index_counts":v["index_counts"],
+                    "scope":"real public runtime export; diagnostic/source-local projection, not complete native provider or M1 proof"}
+            if verify_release:
+                code=subprocess.check_output(["git","rev-parse","HEAD"]).decode().strip()
+                t=perf_counter()
+                current=finish_release(st,[v],"gtnh-export-benchmark",{"code_commit":code,
+                    "input_hash":"sha256:"+HASH,"source":URL,"sampled_recipes":counts["sampled_recipes"]})
+                report["release_manifest_seconds"]=round(perf_counter()-t,3)
+                # Physical stage capacity, including the release and manifests.
+                # Not the complete upload (no Rspress/entrances/history).
+                report["release_stage_capacity"]=pages_capacity(st.root)
+                t=perf_counter();verify(st.root,current)
+                report["verify_seconds"]=round(perf_counter()-t,3)
+                report["verified_release"]=True
+            report["peak_rss_kib_linux"]=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+            return report
+        finally:spool.close()
+
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--data",type=Path,required=True)
     p.add_argument("--recipes",type=int,default=10000);p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--verify-release",action="store_true")
     a=p.parse_args()
     if not 1<=a.recipes<=190080:raise SystemExit("recipe sample limit")
-    r=run(a.data,a.recipes);a.output.write_text(json.dumps(r,indent=2,sort_keys=True)+"\n");emit(r)
+    r=run(a.data,a.recipes,a.verify_release);a.output.write_text(json.dumps(r,indent=2,sort_keys=True)+"\n");emit(r)

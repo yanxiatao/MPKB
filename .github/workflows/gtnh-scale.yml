@@ -1,0 +1,64 @@
+name: MPKB GTNH real export scale
+on:
+  workflow_dispatch:
+  push:
+    branches: [m2-gtnh-scale]
+permissions:
+  contents: read
+concurrency:
+  group: mpkb-gtnh-scale-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  real-100k:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r protocol/requirements.txt
+      - run: python -m unittest tests.m2.test_capture -v
+      - name: Download pinned 2.8.0 data only
+        run: |
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 15379169 --output "$RUNNER_TEMP/data.bin" 'https://raw.githubusercontent.com/dacurse/gtnh-recipe-browser/3dec319ba17029dfdb98a1ea03334424b79fd6d5/tests/fixtures/shadowtheage-v5-2.8.0/data.bin'
+          echo "b0ff8d63f3104e979628c64e650cab17bf0b442e01bdb00c1d8f54c458a3eccc  $RUNNER_TEMP/data.bin" | sha256sum -c -
+      - name: Same-runner 10k baseline
+        run: |
+          git fetch --depth=1 origin 46e2dfeda6fd28bcd3491bfb1c16ab2c7449f83e
+          git worktree add --detach "$RUNNER_TEMP/baseline" 46e2dfeda6fd28bcd3491bfb1c16ab2c7449f83e
+          cd "$RUNNER_TEMP/baseline"
+          python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 10000 --output "$GITHUB_WORKSPACE/old-10k.json"
+      - name: Compact 10k with complete release verification
+        run: python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 10000 --verify-release --output new-10k.json
+      - name: Gate on same real input counts, bytes, files and integrity
+        run: |
+          python - <<'PY'
+          import json
+          a=json.load(open("old-10k.json"));b=json.load(open("new-10k.json"))
+          assert a["inventory"]==b["inventory"]
+          assert a["sampled_recipes"]==b["sampled_recipes"]==10000
+          # A few previously unmodeled rows may now fit the compact schema.
+          # Compare recipe accounting rather than demanding identical format fallbacks.
+          for x in (a,b):
+              c=x["counts"]
+              assert c.get("rows_recipes",0)+x["unmodeled"].get("unmodeled_recipe",0)==10000
+          for k in ("rows_goods","rows_memberships","rows_group_names"):
+              assert a["counts"][k]==b["counts"][k]
+          assert b["verified_release"]
+          assert b["physical_assets"]["bytes"]<=a["physical_assets"]["bytes"]
+          assert b["physical_assets"]["files"]<=a["physical_assets"]["files"]
+          print(json.dumps({"baseline":a["physical_assets"],"compact":b["physical_assets"],
+              "old_build_seconds":a["build_seconds"],"new_build_seconds":b["build_seconds"],
+              "old_extract_seconds":a["extraction_seconds"],"new_extract_seconds":b["extraction_seconds"]},sort_keys=True))
+          PY
+      - name: Real 100k recipes and associated objects
+        run: python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 100000 --verify-release --output real-100k.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gtnh-real-scale-metrics-only
+          path: |
+            old-10k.json
+            new-10k.json
+            real-100k.json
