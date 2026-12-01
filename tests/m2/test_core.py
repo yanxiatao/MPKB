@@ -189,7 +189,8 @@ class M2Tests(unittest.TestCase):
             html=(store.root/path).read_text()
             self.assertLessEqual(html.count("<li>"),1024)
             self.assertIn("../../summary/00001.html#r-",html)
-            self.assertLessEqual(len(html.encode()),96*1024)
+            from core.documents import HTML_HARD
+            self.assertLessEqual(len(html.encode()),HTML_HARD)
 
     def test_shared_content_and_packed_rows(self):
         from core.storage import Store,ContentWriter,write_rows

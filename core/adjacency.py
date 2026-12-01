@@ -376,13 +376,13 @@ def build_indexes(store,w,refs,doc,view):
                             # From /relations/ and /objects/ both paths have same depth.
                             b=len(entry.encode());v=visible_size(entry)
                             if b>HTML_TARGET-2048 or v>VISIBLE_TARGET-2048:fail("relation HTML entry exceeds budget")
-                            if docs_part and (docs_bytes+b>80*1024 or docs_visible+v>28*1024 or len(docs_part)>=1024):flush_docs()
+                            if docs_part and (docs_bytes+b>108*1024 or docs_visible+v>40*1024 or len(docs_part)>=1024):flush_docs()
                             docs_part.append(entry);docs_bytes+=b;docs_visible+=v
                             yield [*refs[rh],matches]
                     rel=relation_pages(store,values());directions[d]=rel;nhits+=rel[0]
-                    if (not doc_links and docs_bytes<=24*1024 and docs_visible<=12*1024
-                        and section_bytes+docs_bytes<=64*1024
-                        and section_visible+docs_visible<=24*1024):
+                    if (not doc_links and docs_bytes<=32*1024 and docs_visible<=16*1024
+                        and section_bytes+docs_bytes<=88*1024
+                        and section_visible+docs_visible<=36*1024):
                         section="<h3>"+text_esc(direction_label(d))+"</h3><ul>"+"".join(docs_part)+"</ul>"
                     else:
                         flush_docs()

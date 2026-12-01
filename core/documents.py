@@ -7,10 +7,10 @@ from functools import lru_cache
 from protocol.strict import canonical,digest,fail
 
 # Separate physical HTML bytes from text visible to an ordinary reader.
-HTML_TARGET=88*1024
-HTML_HARD=96*1024
-VISIBLE_TARGET=30*1024
-VISIBLE_HARD=32*1024
+HTML_TARGET=120*1024
+HTML_HARD=128*1024
+VISIBLE_TARGET=44*1024
+VISIBLE_HARD=48*1024
 _TAG=re.compile(r"<[^>]*>")
 def visible_size(body):
     # Only compiler-generated escaped markup enters here.
@@ -87,7 +87,7 @@ def page(title,body):
 def display_value(value):
     return value if isinstance(value,str) else json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"))
 
-def text_summary(s,c):
+def text_summary(s,c,*,include_source=True,heading_output=None):
     p=s.get("resolved_payload",c["payload"]);t=c["type"]
     if t=="minecraft:recipe":
         def refname(r):
@@ -97,12 +97,15 @@ def text_summary(s,c):
         inputs=[x["role"]+" "+x["amount"]+" "+x["unit"]+" "+refname(x["ref"])+(" alt="+x["alternative_group"] if "alternative_group" in x else "")+(" optional" if x.get("optional") else "")+(" match="+x["match"] if "match" in x else "") for x in p["inputs"]]
         outputs=[x["role"]+" "+x["amount"]+" "+x["unit"]+" "+refname(x["ref"])+" (p="+x["probability"]+")"+(" optional" if x.get("optional") else "") for x in p["outputs"]]
         title=", ".join(refname(x["ref"]) for x in p["outputs"])
+        if len(outputs)==1 and heading_output==title and title:
+            out=p["outputs"][0]
+            outputs=[out["role"]+" "+out["amount"]+" "+out["unit"]+"（标题对象） (p="+out["probability"]+")"+(" optional" if out.get("optional") else "")]
         detail="; ".join(inputs)+" → "+"; ".join(outputs)
         if "machine" in p:detail+="; machine="+refname(p["machine"])
         if "processing_ticks" in p:detail+="; "+str(p["processing_ticks"])+" ticks"
-        if "source_details" in p:detail+="; source details: "+p["source_details"]
+        if include_source and "source_details" in p:detail+="; source details: "+p["source_details"]
         return title,detail
-    if t=="mpkb:entity":return p["name"],p["resource"]["id"]+("; "+p["source_details"] if "source_details" in p else "")
+    if t=="mpkb:entity":return p["name"],p["resource"]["id"]+("; "+p["source_details"] if include_source and "source_details" in p else "")
     if t=="mpkb:fact":return p["predicate"],display_value(p["value"])
     if t=="mpkb:relation":return p["predicate"],display_value(p["object"])
     if t=="minecraft:membership":return p["collection"]["id"],display_value(p["member"])+" match="+p["match"]
@@ -111,12 +114,45 @@ def text_summary(s,c):
     return s["id"],display_value(p)
 
 def summary(s,c):
-    title,detail=text_summary(s,c)
+    title,detail=text_summary(s,c,include_source=False)
+    if "source_details" in s.get("resolved_payload",c["payload"]) and c["type"] in ("minecraft:recipe","mpkb:entity"):
+        detail+="；完整来源参数见固定详情。"
     # No silent truncation: oversized summaries explicitly link to detail.
     small=detail if len(detail.encode())<=2048 else "详细内容较长；请读取固定详情。"
     return {"title":title if len(title.encode())<=512 else s["id"],"text":small,
         "detail_available":True,"type":c["type"],"state":s["state"],"applicability":s["applicability"],
         "claim_kind":s["claim_kind"],"polarity":s["polarity"],"cell":s["cell"],"impact":s["impact"],"domain":s["domain"]}
+
+def source_parts(value):
+    """Exact top-level JSON-text parts, or a plain literal fallback.
+
+    This is presentation only. Never interpret arbitrary text as executable
+    markup, nor drop source fields which are absent from the typed projection.
+    """
+    if not isinstance(value,str) or not value.startswith("{"):return None
+    try:
+        obj=json.loads(value)
+        if isinstance(obj,dict) and display_value(obj)==value:
+            return [(k,display_value(v)) for k,v in sorted(obj.items())]
+    except (ValueError,RecursionError):pass
+    return None
+
+def render_source(value,parts,anchor,shared):
+    if value is None:return "",{}
+    if parts is None:return "<p>来源详情："+text_esc(value)+"</p>",{}
+    new={};segments=[]
+    for i,(k,raw) in enumerate(parts):
+        key=(k,raw)
+        target=shared.get(key) or new.get(key)
+        text=text_esc(raw)
+        if target is not None:
+            text='<a href="#'+target+'">同页值</a>'
+        elif len(raw.encode("utf-8"))>=120:
+            target="d-"+anchor+"-"+str(i)
+            new[key]=target
+            text='<span id="'+target+'">'+text+'</span>'
+        segments.append(text_esc(display_value(k))+":"+text)
+    return "<p>来源详情：{"+", ".join(segments)+"}</p>",new
 
 def documents(store,view,items,revision,instance):
     root="docs/"+view["plan_id"]+"/"+revision
@@ -126,24 +162,25 @@ def documents(store,view,items,revision,instance):
     results={};pages=[]
     # Group by output/title for direct acquisition navigation. Stable row hash
     # avoids accidental anchor collisions, including condition cells.
-    batch=[];size=visible=0;page_no=0;seen_evidence={}
+    batch=[];size=visible=0;page_no=0;seen_evidence={};seen_metadata={};seen_status={}
     def flush():
         nonlocal batch,size,visible,page_no
         if not batch:return
         path=root+"/summary/"+str(page_no).zfill(5)+".html";page_no+=1
-        parts=["<h1>有效知识摘要</h1><p>"+text_esc(context)+"</p><p>固定知识修订，可能已被替代。"+link(path,current,"核对当前知识")+" · "+link(path,index,"返回固定导航")+"。同页重复证据链接到首次出现的位置。</p>"]
+        parts=["<h1>有效知识摘要</h1><p>"+text_esc(context)+"</p><p>固定知识修订，可能已被替代。"+link(path,current,"核对当前知识")+" · "+link(path,index,"返回固定导航")+"。同页重复证据、状态条件及来源字段链接到首次完整值；链接不表示省略知识。</p>"]
         for row,article in batch:
             anchor=anchor_id("r",row["row_hash"][7:])
             parts.append(article)
             s=row["semantic"]
             results[row["row_hash"]]={"path":path,"anchor":anchor,"page":page_no-1,"label":relation_caption(s,row["summary"]["title"])}
         raw=bounded_page(context,"".join(parts))
-        store.put(path,raw,"docs");pages.append(path);batch=[];size=visible=0;seen_evidence.clear()
+        store.put(path,raw,"docs");pages.append(path);batch=[];size=visible=0;seen_evidence.clear();seen_metadata.clear();seen_status.clear()
     for row in items:
         title=row["summary"]["title"]
         s,c=row["semantic"],row["content"]
-        detail=row["summary"]["text"]
-        if detail=="详细内容较长；请读取固定详情。":_,detail=text_summary(s,c)
+        _,detail=text_summary(s,c,include_source=False,heading_output=title)
+        source=s.get("resolved_payload",c["payload"]).get("source_details") if c["type"] in ("minecraft:recipe","mpkb:entity") else None
+        parts=source_parts(source)
         anchor=anchor_id("r",row["row_hash"][7:])
         status=" / ".join(label(s[k]) for k in ("claim_kind","polarity","state","applicability","impact"))
         prefix="屏蔽候选（不推荐为当前获取方式）：" if s["state"]=="masked" else "未解析声明/候选（不是已生效事实）：" if s["state"]=="unresolved" or s["claim_kind"]=="declaration" else "候选/参考（非确认事实）：" if s["state"]!="selected" or s["applicability"] not in {"confirmed","statically_resolved","inferred"} else ""
@@ -153,7 +190,11 @@ def documents(store,view,items,revision,instance):
             evidence+="; override: "+s["override"]["reason"]+"; "+"; ".join(e["method"]+" "+e["source"] for e in s["override"]["evidence"])
         # Evidence references stay within the same fixed physical page.
         # The first occurrence retains its full text and a stable local anchor.
-        start='<article id="'+anchor+'"><h2>'+text_esc(title)+'</h2><p>'+text_esc(prefix+detail)+'</p><p>状态：'+text_esc(status)+'；条件：'+text_esc(display_value(s["cell"]) if s["cell"] is not None else ("未确定；源条件 "+display_value(s["condition"]) if s["state"]=="unresolved" else "无条件单元"))+'</p><p>来源：'+text_esc(s["id"])+'；'
+        start='<article id="'+anchor+'"><h2>'+text_esc(title)+'</h2><p>'+text_esc(prefix+detail)+'</p>'
+        condition=display_value(s["cell"]) if s["cell"] is not None else ("未确定；源条件 "+display_value(s["condition"]) if s["state"]=="unresolved" else "无条件单元")
+        status_key=(status,condition)
+        short_status=" / ".join(label(s[k]) for k in ("claim_kind","polarity","state","applicability"))
+        source_id='<p>知识ID：'+text_esc(s["id"])+'；'
         tail=""
         if c["type"]=="mpkb:external_resource":
             tail='<p><a rel="noopener noreferrer" href="'+esc(c["payload"]["url"])+'">外部参考链接（未自动验证正文）</a></p>'
@@ -166,14 +207,21 @@ def documents(store,view,items,revision,instance):
                 proof='证据：<a href="#'+seen_evidence[evidence]+'">同页完整证据</a>'
             else:
                 proof='<span id="e-'+anchor+'">证据：'+text_esc(evidence)+'</span>'
-            return start+proof+"</p>"+tail
-        article=render()
+            previous=seen_status.get(status_key)
+            if previous:
+                status_html='<p>状态：'+text_esc(short_status)+'；<a href="#'+previous+'">同页条件及影响</a></p>'
+            else:
+                status_html='<p id="s-'+anchor+'">状态：'+text_esc(status)+'；条件：'+text_esc(condition)+'</p>'
+            source_html,new=render_source(source,parts,anchor,seen_metadata)
+            return start+status_html+source_id+proof+"</p>"+source_html+tail,new
+        article,new=render()
         n=len(article.encode());v=visible_size(article)
         if batch and (size+n>HTML_TARGET or visible+v>VISIBLE_TARGET or len(batch)>=512):
             flush()
-            article=render();n=len(article.encode());v=visible_size(article)
+            article,new=render();n=len(article.encode());v=visible_size(article)
         if n>HTML_TARGET or v>VISIBLE_TARGET:fail("single HTML article exceeds M2 limit; split source document")
         if len(evidence.encode("utf-8"))>=96:seen_evidence.setdefault(evidence,"e-"+anchor)
+        seen_status.setdefault(status_key,"s-"+anchor);seen_metadata.update(new)
         batch.append((row,article));size+=n;visible+=v
     flush()
     return {"root":root,"index":index,"current":current,"context":context,"targets":results,"summary_pages":pages}

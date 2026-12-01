@@ -155,3 +155,38 @@ class ObjectIndexTests(unittest.TestCase):
             self.assertEqual(len(doc["targets"]),10)
             self.assertLessEqual(len(raw.encode()),HTML_HARD)
             self.assertLessEqual(visible_size(raw.split("<main>",1)[1].split("</main>",1)[0]),VISIBLE_HARD)
+
+    def test_page_local_source_details_and_status(self):
+        from core.documents import documents,summary,text_summary,visible_size,VISIBLE_HARD,HTML_HARD
+        from protocol.strict import digest,canonical
+        import re
+        from html.parser import HTMLParser
+        class Anchors(HTMLParser):
+            def __init__(self):super().__init__();self.ids=[];self.links=[]
+            def handle_starttag(self,tag,attrs):
+                for k,v in attrs:
+                    if k=="id":self.ids.append(v)
+                    if k=="href" and v.startswith("#"):self.links.append(v[1:])
+        with tempfile.TemporaryDirectory() as tmp:
+            st=Store(tmp);view=make_view(0,120);rows=[]
+            common={"name":"Machine Type "+"shared-description-"*20,"dimensions":[3,3],"label":"<not-markup>"}
+            for i,(s,c) in enumerate(view["rows"]):
+                if c["type"]!="minecraft:recipe":continue
+                c["payload"]["source_details"]=canonical({"type":common,"export_id":"test-"+str(i),"slots":[[0,i,1,100]]}).decode()
+                h=digest("effective-row",{"semantic":s,"content_hash":digest("content",c)})
+                q=summary(s,c)
+                self.assertNotIn("shared-description-",q["text"])
+                self.assertIn("shared-description-",text_summary(s,c)[1])
+                rows.append({"row_hash":h,"semantic":s,"content":c,"summary":q})
+            doc=documents(st,view,rows,"a"*64,"test")
+            count=0
+            for path in doc["summary_pages"]:
+                raw=(st.root/path).read_text();parser=Anchors();parser.feed(raw)
+                self.assertEqual(len(parser.ids),len(set(parser.ids)))
+                self.assertTrue(set(parser.links)<=set(parser.ids))
+                self.assertNotIn("<not-markup>",raw)
+                self.assertEqual(raw.count("shared-description-"),20)
+                self.assertLessEqual(len(raw.encode()),HTML_HARD)
+                self.assertLessEqual(visible_size(raw.split("<main>",1)[1].split("</main>",1)[0]),VISIBLE_HARD)
+                count+=raw.count("<article ")
+            self.assertEqual(count,len(rows))
