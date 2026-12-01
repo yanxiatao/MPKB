@@ -28,7 +28,9 @@ def compare(a,b):
                   "fewer_html":values["docs_files"][1]<values["docs_files"][0],
                   "smaller_upload":values["upload_bytes"][1]<values["upload_bytes"][0],
                   "fewer_upload_files":values["upload_files"][1]<values["upload_files"][0],
-                  "candidate_query":b.get("query_probe",{}).get("status")=="success"}}
+                  "baseline_query":a.get("query_probe",{}).get("status")=="success",
+                  "candidate_query":b.get("query_probe",{}).get("status")=="success",
+                  "same_query_row":bool(a.get("query_probe",{}).get("row_hash")) and a["query_probe"]["row_hash"]==b.get("query_probe",{}).get("row_hash")}}
     return out
 
 if __name__=="__main__":

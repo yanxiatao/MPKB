@@ -48,6 +48,18 @@ jobs:
           cp tools/gtnh_export_benchmark.py "$RUNNER_TEMP/baseline/tools/"
           cp tests/m2/gtnh_query_probe.mjs "$RUNNER_TEMP/baseline/tests/m2/"
           ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/baseline/node_modules"
+      - name: Real SDK profile smoke on baseline and candidate before long benchmarks
+        run: |
+          (cd "$RUNNER_TEMP/baseline" && python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 100 --verify-release --frontend "$GITHUB_WORKSPACE/site-build" --query --output "$GITHUB_WORKSPACE/old-smoke.json")
+          python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 100 --verify-release --frontend site-build --query --output new-smoke.json
+          python - <<'PY'
+          import json
+          a=json.load(open("old-smoke.json"))["query_probe"]
+          b=json.load(open("new-smoke.json"))["query_probe"]
+          assert a["status"]==b["status"]=="success",(a,b)
+          assert a["row_hash"]==b["row_hash"],(a,b)
+          print(json.dumps({"baseline":a,"candidate":b},sort_keys=True))
+          PY
       - name: 10k baseline real upload
         run: |
           cd "$RUNNER_TEMP/baseline"
@@ -70,6 +82,8 @@ jobs:
           name: gtnh-compact-same-runner-metrics-only
           path: |
             synthetic-query.json
+            old-smoke.json
+            new-smoke.json
             old-10k.json
             new-10k.json
             old-full.json
