@@ -1,10 +1,10 @@
 # MPKB 规范索引
 
-当前目标架构：0.5.0-draft。单人部署、1–100 包/实例、独立 Fork 与轻量静态互联。不同 MC 版本保留，每包默认当前受支持发行版。无旧架构/协议/SDK/物理格式兼容或迁移义务；以下为目标设计，不表示已实现。
+当前目标架构：0.6.0-draft。单人部署、1–100 包/实例、独立 Fork 与轻量静态互联。不同 MC 版本保留，每包默认当前受支持发行版。无旧架构/协议/SDK/物理格式兼容或迁移义务；以下为目标设计，不表示已实现。
 
 | 规范 | 职责 |
 | --- | --- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 28 项约束、五种逻辑职责 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 31 项约束、五种逻辑职责 |
 | [KNOWLEDGE.md](KNOWLEDGE.md) | 源知识、具体命题证据、有效投影 |
 | [IDENTITY.md](IDENTITY.md) | 项目/构件身份、知识槽位、引用与哈希 |
 | [LAYERS.md](LAYERS.md) | 原版/Mod/包有限组合、条件单元 |
@@ -16,6 +16,7 @@
 | [EXTERNAL-RESOURCES.md](EXTERNAL-RESOURCES.md) | 跨版本 Wiki、教程、视频、证据 |
 | [STATIC-INDEX.md](STATIC-INDEX.md) | 类型化对象、三查询根、混合邻接、共享摘要及统一 HTML |
 | [STORAGE.md](STORAGE.md) | 体积与构建优先、物理投影、复用及容量 |
+| [INCREMENTAL.md](INCREMENTAL.md) | 增量失效、跨版本投影、稳定分片、缓存与验收 |
 | [BUILD.md](BUILD.md) | 磁盘辅助编译、有界逻辑 View 哈希、双向语义验证 |
 | [QUERY.md](QUERY.md) | 名称发现、对象关系、知识详情、固定范围及预算 |
 | [PUBLISHING.md](PUBLISHING.md) | 单实例多节点一致发布、串行写入、回滚和撤回 |

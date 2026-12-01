@@ -43,3 +43,7 @@ python -m core prepare-pages --root public-new --archive archive --output upload
 默认2个最近本地发布（含当前），可用 `--online-releases 1` 与重复 `--protect-release sha256:...` 明确窗口；不得违反已经承诺的缓存/会话支持期。前端可选；根首页由前端覆盖，知识命名空间冲突则拒绝。输出目录须不存在、容量检查通过才生成。archive 不清理，历史日志不上传；不直接部署 Pages 或删除线上文件。
 
 GTNH 全量后的数据压缩：Content/2、Rows/3 使用无损块内字典、完整紧凑哈希和可精确还原的规范来源 JSON 文本；机器语义不变。HTML shared-fields-html/4 使用页内重复字段/状态共享、核心摘要和更大有界页面。用同一 runner 的固定 GTNH 2.8.0 输入做旧/新10k与全量对照，记录实际上传目录、逻辑 View ID、解码、耗时、RSS、容量。不得将局部物理基准视作完整原生游戏运行时语义。
+
+## 0.6.0 增量路线
+
+见 [INCREMENTAL](../specs/INCREMENTAL.md)。7c3bb22 GTNH 全量26.60分钟、958.54MB、9280文件。I2 首批保留现物理格式，后续直接替换不利于增量的契约。日常仅10k，不自动双全量。

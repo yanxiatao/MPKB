@@ -1,6 +1,6 @@
 # MPKB 精简总体架构
 
-版本：0.5.0-draft。高基数索引与大型单包构建审计后的目标规范，不表示已实现。不保留旧草案、Schema、SDK、物理格式或部署原型兼容/迁移双轨。
+版本：0.6.0-draft。高基数索引与大型单包构建审计后的目标规范，不表示已实现。不保留旧草案、Schema、SDK、物理格式或部署原型兼容/迁移双轨。
 
 ## 1. 定位
 
@@ -42,6 +42,9 @@ MUST 为强制，SHOULD 为默认（偏离记录理由），MAY 为可选。阶�
 | ARC-026 | 受信构建/部署 MUST 与不可信 PR 分离；公开源不含敏感证据或凭据。 |
 | ARC-027 | 先模块化单体、确定性逻辑编译与磁盘辅助分批；优先尽量压缩发布/保留体积及构建耗时，文件数、内存和临时空间受限；请求/传输次级，允许额外有界读取以显著减少冗余，不突破语义、安全及查询可推进约束。 |
 | ARC-028 | 不考虑旧架构兼容；新架构自己的固定发布一致性与短期回滚仍须满足。 |
+| ARC-029 | 按可证明影响范围复用纯解析、规范化、合成和稳定分片；不确定 MUST 扩大失效范围。 |
+| ARC-030 | 跨版本投影 MUST 分离原观察环境与当前适用绑定，不得无依据继承确认。 |
+| ARC-031 | 增量 MUST 发生于离线构建，完整固定 Release；缓存可删除，冷构建可复现，无运行时差量链。 |
 
 ## 3. 实现边界
 
@@ -61,8 +64,10 @@ MUST 为强制，SHOULD 为默认（偏离记录理由），MAY 为可选。阶�
 
 [KNOWLEDGE](KNOWLEDGE.md)、[IDENTITY](IDENTITY.md)、[SCOPE](SCOPE.md)、[TYPES](TYPES.md)、[LAYERS](LAYERS.md) 定义源知识及组合；[REPOSITORY](REPOSITORY.md) 使用 Git 而非独立事务数据库。[OFFLINE-ANALYSIS](OFFLINE-ANALYSIS.md)、[CHANGE-DETECTION](CHANGE-DETECTION.md) 定义可选生产工具，不属于 Compiler 依赖。[EXTERNAL-RESOURCES](EXTERNAL-RESOURCES.md) 定义跨版本参考链接。
 
-[STORAGE](STORAGE.md)、[STATIC-INDEX](STATIC-INDEX.md)、[BUILD](BUILD.md)、[QUERY](QUERY.md) 定义有界存储、对象邻接、磁盘辅助编译与验证、统一文档和查询。[PUBLISHING](PUBLISHING.md)、[DEPLOYMENT](DEPLOYMENT.md)、[INTEROP](INTEROP.md) 定义单实例多静态节点、独立 Fork 与轻量发现/读取。单人维护不引入全球 authority、分区发布者、跨组织保留承诺、数字签名网络、分布式事务、自动全网爬取或存储调度。
+[STORAGE](STORAGE.md)、[STATIC-INDEX](STATIC-INDEX.md)、[BUILD](BUILD.md)、[INCREMENTAL](INCREMENTAL.md)、[QUERY](QUERY.md) 定义有界存储、对象邻接、磁盘辅助编译与验证、统一文档和查询。[PUBLISHING](PUBLISHING.md)、[DEPLOYMENT](DEPLOYMENT.md)、[INTEROP](INTEROP.md) 定义单实例多静态节点、独立 Fork 与轻量发现/读取。单人维护不引入全球 authority、分区发布者、跨组织保留承诺、数字签名网络、分布式事务、自动全网爬取或存储调度。
 
 [ROADMAP](ROADMAP.md) 定义 1/10/100 包目标及阶段验收。目标目录 protocol/、knowledge/、core/、sdk/、cli/、site/、deploy/、tools/analyzer/、integrations/llm/、fixtures/、tests/；按实际实现建立，不预建空框架。
 
 0.5.0 保持五种职责。对象邻接采用稳定分桶及页内编号，CSR 可选，默认共享摘要；体积和构建优先。玩家与普通网页 LLM 共用唯一固定 HTML 正文及 URL，Rspress Default 官方主题不变，llms.txt 仅导航。先完成 M2-R1–R6、分级性能及完整流程校验；本次规范提交不部署、不接入真实数据。
+
+0.6.0 增量目标、缓存、投影和分片契约见 [INCREMENTAL](INCREMENTAL.md)；其优先于旧目标。旧有效行和分页为 I2 实现基线，I3–I5 联审后一次替换，不留兼容双轨。
