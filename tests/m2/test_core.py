@@ -247,7 +247,6 @@ class M2Tests(unittest.TestCase):
 
     def test_publish_and_snapshot_recheck_copied_bytes(self):
         from unittest.mock import patch
-        from core import publish as publish_module
         import importlib
         p=importlib.import_module("core.publish")
         from core.retention import prepare_pages

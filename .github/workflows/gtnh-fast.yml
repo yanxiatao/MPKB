@@ -1,0 +1,93 @@
+name: MPKB GTNH same-runner verified build speed
+on:
+  workflow_dispatch:
+  push:
+    branches: [m2-gtnh-fast]
+    paths:
+      - 'core/**'
+      - 'protocol/**'
+      - 'tools/compare_gtnh_speed.py'
+      - 'sdk/**'
+      - 'tests/**'
+      - 'tools/gtnh_export_benchmark.py'
+      - '.github/workflows/gtnh-fast.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mpkb-gtnh-fast-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r protocol/requirements.txt
+      - run: npm install --no-audit --no-fund
+      - name: Schema differential, copy integrity and codec regressions
+        run: |
+          bash tests/run.sh
+          python -m unittest discover -s tests/m2 -p 'test_*.py' -v
+          python -m tests.m2.serve_fixture
+      - name: Real SDK cold-query synthetic regression
+        run: python -m tools.benchmark --rows 10000 --query --output synthetic-query.json
+      - name: Download pinned GTNH export and build shared Rspress frontend
+        run: |
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 15379169 --output "$RUNNER_TEMP/data.bin" 'https://raw.githubusercontent.com/dacurse/gtnh-recipe-browser/3dec319ba17029dfdb98a1ea03334424b79fd6d5/tests/fixtures/shadowtheage-v5-2.8.0/data.bin'
+          echo "b0ff8d63f3104e979628c64e650cab17bf0b442e01bdb00c1d8f54c458a3eccc  $RUNNER_TEMP/data.bin" | sha256sum -c -
+          npm run site:build
+          test -s site-build/index.html
+      - name: Prepare exact baseline core and common measurement harness
+        run: |
+          git fetch --depth=1 origin 020ec1ab69506f8b09033fec72de56921c39ff60
+          git worktree add --detach "$RUNNER_TEMP/baseline" 020ec1ab69506f8b09033fec72de56921c39ff60
+          cp tools/gtnh_export_benchmark.py "$RUNNER_TEMP/baseline/tools/"
+          cp tests/m2/gtnh_query_probe.mjs "$RUNNER_TEMP/baseline/tests/m2/"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/baseline/node_modules"
+      - name: Real SDK profile smoke on baseline and candidate before long benchmarks
+        run: |
+          (cd "$RUNNER_TEMP/baseline" && python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 100 --verify-release --frontend "$GITHUB_WORKSPACE/site-build" --query --output "$GITHUB_WORKSPACE/old-smoke.json")
+          python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 100 --verify-release --frontend site-build --query --output new-smoke.json
+          python - <<'PY'
+          import json
+          a=json.load(open("old-smoke.json"))["query_probe"]
+          b=json.load(open("new-smoke.json"))["query_probe"]
+          assert a["status"]==b["status"]=="success",(a,b)
+          assert a["row_hash"]==b["row_hash"],(a,b)
+          print(json.dumps({"baseline":a,"candidate":b},sort_keys=True))
+          PY
+      - name: 10k baseline real upload
+        run: |
+          cd "$RUNNER_TEMP/baseline"
+          python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 10000 --verify-release --frontend "$GITHUB_WORKSPACE/site-build" --query --output "$GITHUB_WORKSPACE/old-10k.json"
+      - name: 10k optimized real upload
+        run: python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 10000 --verify-release --frontend site-build --query --output new-10k.json
+      - name: 10k gate before full tests
+        run: python -m tools.compare_gtnh_speed old-10k.json new-10k.json --gate
+      - name: Baseline all 190080 actual recipes on same runner
+        run: |
+          cd "$RUNNER_TEMP/baseline"
+          python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 190080 --verify-release --frontend "$GITHUB_WORKSPACE/site-build" --query --output "$GITHUB_WORKSPACE/old-full.json"
+      - name: Optimized all 190080 actual recipes on same runner
+        run: python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 190080 --verify-release --frontend site-build --query --output new-full.json
+      - name: Compare complete actual upload and build pipeline
+        run: python -m tools.compare_gtnh_speed old-full.json new-full.json --gate --output comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gtnh-fast-same-runner-metrics-only
+          path: |
+            synthetic-query.json
+            old-smoke.json
+            new-smoke.json
+            old-10k.json
+            new-10k.json
+            old-full.json
+            new-full.json
+            comparison.json

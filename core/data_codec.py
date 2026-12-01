@@ -52,7 +52,7 @@ def prepare(v,field=None):
 
 def encode_values(values):
     prepared=[prepare(v) for v in values]
-    counts=Counter();shared_counts=Counter();shared_values={}
+    counts=Counter();shared_counts=Counter();shared_values={};shared_keys={}
     def shared_key(v,field):
         if field in SHARED and isinstance(v,(list,dict)) and not (isinstance(v,dict) and set(v)==LOCATOR):
             # These small source fields contain no JSONText wrapper. Future
@@ -67,6 +67,7 @@ def encode_values(values):
         if isinstance(v,dict) and set(v)==LOCATOR:return
         k=shared_key(v,field)
         if k is not None:
+            shared_keys[id(v)]=k
             shared_counts[k]+=1
             if shared_counts[k]==1:shared_values[k]=v
         if isinstance(v,dict):
@@ -87,7 +88,7 @@ def encode_values(values):
         if isinstance(v,JSONText):return [-4,pack(v.value,allow_shared=allow_shared)]
         if isinstance(v,dict) and set(v)==LOCATOR:return v
         if allow_shared:
-            k=shared_key(v,field)
+            k=shared_keys.get(id(v)) if field in SHARED else None
             if k is not None and shared_counts[k]>=2:
                 i=shared_ids.get(k)
                 if i is None:

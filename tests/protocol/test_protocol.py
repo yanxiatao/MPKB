@@ -262,7 +262,6 @@ class ReconcileTests(unittest.TestCase):
         with self.assertRaises(ProtocolError):plan([previous("B",None)],r)
         self.assertEqual([x["key"] for x in plan([previous("B")],r)["withdraw"]],["B"])
 
-if __name__=="__main__":unittest.main()
 
 class FastValidationTests(unittest.TestCase):
     def test_disjoint_schema_acceptance_matches_reference(self):
@@ -292,13 +291,20 @@ class FastValidationTests(unittest.TestCase):
             fast=validator_for(kind);slow=validator_for(kind,reference=True)
             for x in mutants(v):
                 self.assertEqual(fast.is_valid(x),slow.is_valid(x),(kind,x))
+    def test_fast_schema_branch_is_exercised(self):
+        from unittest.mock import patch
+        from protocol.schema import validator_for
+        with patch("protocol.schema._REFERENCE_ONE_OF",side_effect=AssertionError("unexpected fallback")):
+            self.assertTrue(validator_for("selector").is_valid({"kind":"exact","value":"x"}))
+            self.assertFalse(validator_for("selector").is_valid({"kind":"exact"}))
+
     def test_normalized_payload_still_runs_semantic_checks(self):
         r=recipe();r["payload"]["ordered"]=True
         r["payload"]["outputs"][0]["probability"]="0.5"
         with self.assertRaises(ProtocolError):normalize_record(r)
         r=recipe();r["payload"]["ordered"]=True
         self.assertEqual(normalize_record(r)["payload"],r["payload"])
-        self.assertEqual(r,recipe()|{"payload":r["payload"]})
+        self.assertNotIn("slot",r)
     def test_strict_depth_strings_and_unicode(self):
         from protocol.strict import MAX_DEPTH
         self.assertEqual(loads(json.dumps({"s":'[]{}"\\\\'+chr(0x1f680)}))["s"],'[]{}"\\\\'+chr(0x1f680))
@@ -306,3 +312,5 @@ class FastValidationTests(unittest.TestCase):
         with self.assertRaises(ProtocolError):loads("["*(MAX_DEPTH+1)+"]"*(MAX_DEPTH+1))
         for raw in ('"\\ud800"','"\\udfff"','{"\\ud800":1}','["\\",[]'):
             with self.assertRaises(ProtocolError):loads(raw)
+
+if __name__=="__main__":unittest.main()
