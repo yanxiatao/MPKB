@@ -19,10 +19,12 @@ import struct
 import tempfile
 import sqlite3
 import resource
+import shutil
 import subprocess
 from time import perf_counter
 from core.build import build_view,finish_release
-from core.publish import verify
+from core.publish import verify,publish,pointer
+from core.retention import prepare_pages
 from core.capacity import pages_capacity
 from core.storage import Store,ContentWriter,wire
 from protocol.strict import sha256,ProtocolError
@@ -269,12 +271,47 @@ class GTNH(Extraction):
             for p in sorted(self.inventory_items):self.goods_ref("item",p)
             for p in sorted(self.inventory_fluids):self.goods_ref("fluid",p)
             for p in sorted(self.inventory_groups):self.group_ref(p)
+            if len(self.goods)!=len(self.inventory_items)+len(self.inventory_fluids) or self.groups!=self.inventory_groups:
+                raise ValueError("full export goods or groups missing")
+            expected_memberships=sum(len(self.w.array(p+5)) for p in self.inventory_groups)
+            if self.counts["rows_memberships"]!=expected_memberships:
+                raise ValueError("full export membership loss")
+        if self.counts["rows_recipes"]+self.issues["unmodeled_recipe"]!=limit:
+            raise ValueError("recipe accounting mismatch")
         expected=sum(v for k,v in self.counts.items() if k.startswith("rows_"))
         if expected!=len(self.records):raise ValueError("extraction row accounting")
 
-def run(path,limit,verify_release=False):
+def checkpoint(report,output,phase):
+    report["phase"]=phase
+    report["peak_rss_kib_linux"]=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    if output is not None:
+        output=Path(output)
+        tmp=output.with_name(output.name+".tmp")
+        tmp.write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
+        tmp.replace(output)
+    emit({"benchmark_phase":phase,"sampled_recipes":report.get("sampled_recipes"),"rows":report.get("rows"),
+          "physical_assets":report.get("physical_assets"),"release_files":report.get("release_stage_capacity",{}).get("files"),
+          "upload_files":report.get("upload_capacity",{}).get("files")})
+
+def html_breakdown(root):
+    # Count actual emitted paths, rather than estimating from row totals.
+    roles=Counter();sizes=Counter()
+    for p in (Path(root)/"docs").rglob("*.html"):
+        parts=p.relative_to(root).parts
+        role=next((x for x in ("summary","objects","relations","nav") if x in parts[3:-1]),"other")
+        roles[role]+=1;sizes[role]+=p.stat().st_size
+    return {"files_by_kind":dict(roles),"bytes_by_kind":dict(sizes)}
+
+def run(path,limit,verify_release=False,*,frontend=None,output=None):
+    if frontend is not None:
+        frontend=Path(frontend).resolve()
+        if not (frontend/"index.html").is_file():raise ValueError("built Rspress frontend missing")
+        if not verify_release:raise ValueError("upload benchmark requires release verification")
     with tempfile.TemporaryDirectory(prefix="mpkb-gtnh-") as d:
         root=Path(d);spool=DiskRecords(root/"extract.sqlite")
+        report={"source":URL,"source_sha256":HASH,"version":"2.8.0",
+                "requested_recipes":limit,"scope":"pinned runtime export; diagnostic/source-local projection, not complete native provider or M1 proof",
+                "initial_free_disk_bytes":shutil.disk_usage(root).free}
         try:
             t=perf_counter();e=GTNH(path);inventory=e.scan_inventory();scan=perf_counter()-t
             e.records=spool
@@ -287,19 +324,23 @@ def run(path,limit,verify_release=False):
             e.w=None;e.goods.clear();e.coordinates.clear();e.ids.clear()
             e.item_pointers=e.fluid_pointers=e.ore_pointers=e.type_pointers=e.recipe_pointers=()
             e.inventory_items=e.inventory_fluids=e.inventory_groups=None
+            report.update(inventory=inventory,sampled_recipes=counts["sampled_recipes"],rows=expected,counts=counts,
+                          unmodeled=issues,scan_seconds=round(scan,3),extraction_seconds=round(extract,3),
+                          extraction_spool_bytes=extract_bytes,extraction_peak_rss_kib_linux=extraction_rss)
+            checkpoint(report,output,"extracted")
             st=Store(root/"stage");timings={};t=perf_counter()
             v=build_view(st,ContentWriter(st),view,"gtnh-export-benchmark",timings=timings)
             elapsed=perf_counter()-t
             if v["row_count"]!=expected:raise ValueError("unexpected physical row loss")
             physical=assets_stats(st.assets)
-            report={"source":URL,"source_sha256":HASH,"version":"2.8.0","inventory":inventory,
-                    "sampled_recipes":counts["sampled_recipes"],"rows":v["row_count"],"counts":counts,
-                    "unmodeled":issues,"physical_assets":physical,
-                    "scan_seconds":round(scan,3),"extraction_seconds":round(extract,3),"build_seconds":round(elapsed,3),
-                    "extraction_spool_bytes":extract_bytes,"extraction_peak_rss_kib_linux":extraction_rss,
-                    "stage_seconds":{k:round(x,3) for k,x in timings.items()},
-                    "index_counts":v["index_counts"],
-                    "scope":"real public runtime export; diagnostic/source-local projection, not complete native provider or M1 proof"}
+            report.update(rows=v["row_count"],physical_assets=physical,build_seconds=round(elapsed,3),
+                          stage_seconds={k:round(x,3) for k,x in timings.items()},index_counts=v["index_counts"],
+                          html_breakdown=html_breakdown(st.root))
+            checkpoint(report,output,"physical-built")
+            # The extraction spool is no longer used; remove only disposable local bytes
+            # before making multiple verified release copies.
+            spool.close();spool=None
+            (root/"extract.sqlite").unlink()
             if verify_release:
                 code=subprocess.check_output(["git","rev-parse","HEAD"]).decode().strip()
                 t=perf_counter()
@@ -309,17 +350,53 @@ def run(path,limit,verify_release=False):
                 # Physical stage capacity, including the release and manifests.
                 # Not the complete upload (no Rspress/entrances/history).
                 report["release_stage_capacity"]=pages_capacity(st.root)
-                t=perf_counter();verify(st.root,current)
-                report["verify_seconds"]=round(perf_counter()-t,3)
-                report["verified_release"]=True
-            report["peak_rss_kib_linux"]=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+                checkpoint(report,output,"release-staged")
+                if frontend is None:
+                    t=perf_counter();verify(st.root,current)
+                    report["verify_seconds"]=round(perf_counter()-t,3)
+                    report["verified_release"]=True
+                else:
+                    # Local-only measurement may exceed Pages quotas; do not
+                    # change the production publisher's defaults. The actual
+                    # Pages 20k/4k budget is assessed separately on the output.
+                    t=perf_counter()
+                    actual=publish(st.root,root/"public",root/"archive",max_files=1000000)
+                    if actual!=current or pointer(root/"public")!=current:raise ValueError("wrong published release")
+                    report["publish_verify_seconds"]=round(perf_counter()-t,3)
+                    report["verified_release"]=True
+                    report["public_capacity"]=pages_capacity(root/"public")
+                    checkpoint(report,output,"published-locally")
+                    overlay=root/"frontend"
+                    shutil.copytree(frontend,overlay)
+                    removed=[]
+                    for name in ("llms.txt","llms-full.txt"):
+                        p=overlay/name
+                        if p.is_file():p.unlink();removed.append(name)
+                    report["frontend_superseded_files"]=removed
+                    report["frontend_capacity"]=pages_capacity(overlay)
+                    t=perf_counter()
+                    result=prepare_pages(root/"public",root/"archive",root/"upload",online_releases=1,
+                                         frontend=overlay,expected=current["release_id"],max_files=1000000,reserve_files=0)
+                    report["snapshot_seconds"]=round(perf_counter()-t,3)
+                    report["upload_capacity"]=pages_capacity(root/"upload")
+                    report["retained_online_releases"]=len(result["online_releases"])
+                    report["deployment_scope"]="single current release with Rspress; no prior retained releases; no remote upload"
+                    report["production_budget_passed"]=report["upload_capacity"]["fits_reserved_budget"]
+                    report["platform_file_limit_passed"]=report["upload_capacity"]["within_platform_limits"]
+            checkpoint(report,output,"complete")
             return report
-        finally:spool.close()
+        except Exception as err:
+            report["failure"]={"type":type(err).__name__,"message":str(err)[:300],"last_successful_phase":report.get("phase","initial")}
+            checkpoint(report,output,"failed")
+            raise
+        finally:
+            if spool is not None:spool.close()
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--data",type=Path,required=True)
     p.add_argument("--recipes",type=int,default=10000);p.add_argument("--output",type=Path,required=True)
     p.add_argument("--verify-release",action="store_true")
+    p.add_argument("--frontend",type=Path,help="existing Rspress build; include verified local publish and exact upload capacity")
     a=p.parse_args()
     if not 1<=a.recipes<=190080:raise SystemExit("recipe sample limit")
-    r=run(a.data,a.recipes,a.verify_release);a.output.write_text(json.dumps(r,indent=2,sort_keys=True)+"\n");emit(r)
+    r=run(a.data,a.recipes,a.verify_release,frontend=a.frontend,output=a.output);emit(r)

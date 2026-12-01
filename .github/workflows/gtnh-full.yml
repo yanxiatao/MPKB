@@ -1,0 +1,70 @@
+name: MPKB GTNH full 190080 real export
+on:
+  workflow_dispatch:
+  push:
+    branches: [m2-gtnh-full]
+    paths:
+      - 'tools/gtnh_export_benchmark.py'
+      - '.github/workflows/gtnh-full.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mpkb-gtnh-full-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  full-real-export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r protocol/requirements.txt
+      - run: npm install --no-audit --no-fund
+      - run: python -m unittest tests.m2.test_capture -v
+      - name: Download pinned 2.8.0 data only
+        run: |
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 15379169 --output "$RUNNER_TEMP/data.bin" 'https://raw.githubusercontent.com/dacurse/gtnh-recipe-browser/3dec319ba17029dfdb98a1ea03334424b79fd6d5/tests/fixtures/shadowtheage-v5-2.8.0/data.bin'
+          echo "b0ff8d63f3104e979628c64e650cab17bf0b442e01bdb00c1d8f54c458a3eccc  $RUNNER_TEMP/data.bin" | sha256sum -c -
+      - name: Build original Rspress frontend
+        run: |
+          npm run site:build
+          test -s site-build/index.html
+      - name: Verify real upload path on 100 actual recipes
+        run: python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 100 --verify-release --frontend site-build --output smoke-upload.json
+      - name: Build all real recipes and full local upload directory
+        run: |
+          df -h "$RUNNER_TEMP"
+          python -m tools.gtnh_export_benchmark --data "$RUNNER_TEMP/data.bin" --recipes 190080 --verify-release --frontend site-build --output gtnh-full.json
+      - name: Report observed coverage and Pages limits
+        run: |
+          python - <<'PY'
+          import json
+          d=json.load(open("gtnh-full.json")); c=d["counts"]; inv=d["inventory"]["counts"]
+          assert d["phase"]=="complete" and d["verified_release"]
+          assert d["sampled_recipes"]==inv["recipes"]==190080
+          assert c["rows_recipes"]+d["unmodeled"].get("unmodeled_recipe",0)==190080
+          assert c["rows_goods"]==inv["referenced_items"]+inv["referenced_fluids"]
+          assert c["rows_memberships"]==inv["group_memberships"]==4628
+          assert c["rows_group_names"]==inv["referenced_groups"]==625
+          assert d["rows"]==sum(v for k,v in c.items() if k.startswith("rows_"))
+          u=d["upload_capacity"]
+          print(json.dumps({"full_recipes":d["sampled_recipes"],"rows":d["rows"],"upload":u,
+                            "budget_passed":d["production_budget_passed"],
+                            "platform_passed":d["platform_file_limit_passed"]},sort_keys=True))
+          # A capacity failure is a measured engineering result, not a
+          # correctness failure. Do not upload knowledge assets or deploy.
+          if not d["production_budget_passed"]:print("::warning::Full GTNH exceeds planned Pages capacity")
+          if not d["platform_file_limit_passed"]:print("::warning::Full GTNH exceeds Pages platform file limit")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gtnh-full-metrics-only
+          path: |
+            smoke-upload.json
+            gtnh-full.json
