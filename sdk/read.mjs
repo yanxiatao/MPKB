@@ -83,20 +83,90 @@ function unpack(page,index,manifest){
   return {row_hash,summary,target:{block:at(page.blocks,block),row,row_hash,content_hash},
     document:{path:documentPath,anchor:"r-"+rh}}
 }
+/** Data-block dictionaries. Shared entries cannot refer to other shared entries. */
+export function dataDecoder(page){
+  const {shapes,strings,shared}=page;
+  if([shapes,strings,shared].some(t=>!Array.isArray(t)||t.length>65536))fail("invalid data dictionaries");
+  const seen=new Set();
+  for(const shape of shapes){
+    if(!Array.isArray(shape)||shape.length>256||shape.some(k=>typeof k!=="string"||[...k].length>256)||
+       new Set(shape).size!==shape.length)fail("invalid data shape");
+    const raw=JSON.stringify(shape);
+    if(seen.has(raw))fail("duplicate data shape");seen.add(raw)
+  }
+  if(strings.some(x=>typeof x!=="string"||[...x].length>8192)||new Set(strings).size!==strings.length)fail("invalid data strings");
+  const locator=x=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join(",")==="bytes,hash,node,path";
+  function hasLocator(x){
+    if(locator(x))return true;
+    return x!==null&&typeof x==="object"&&Object.values(x).some(hasLocator)
+  }
+  return function decodeMany(values){
+    let remaining=4*1024*1024;
+    function spend(n){remaining-=n;if(remaining<0)fail("expanded data record budget")}
+    function read(x,depth,allowShared=true){
+      if(depth>48)fail("packed data depth");spend(8);
+      if(x!==null&&typeof x==="object"&&!Array.isArray(x)){
+        if(!locator(x))fail("unexpected unencoded data object");spend(enc.encode(JSON.stringify(x)).length);return x
+      }
+      if(typeof x==="string"){spend(enc.encode(x).length);return x}
+      if(!Array.isArray(x))return x;
+      const tag=x[0];
+      if(Number.isSafeInteger(tag)&&tag<0){
+        if(tag===-1){
+          if(x.length!==2)fail("data string arity");
+          const s=at(strings,x[1]);spend(enc.encode(s).length);return s
+        }
+        if(tag===-2){
+          if(x.length<2||!Number.isSafeInteger(x[1])||x[1]>=0)fail("data array escape");
+          return x.slice(1).map(y=>read(y,depth+1,allowShared))
+        }
+        if(tag===-3){
+          if(x.length!==2)fail("data hash arity");spend(71);return "sha256:"+expandHash(x[1])
+        }
+        if(tag===-4){
+          if(x.length!==2)fail("data JSON text arity");
+          const obj=read(x[1],depth+1,allowShared);
+          if(obj===null||typeof obj!=="object"||Array.isArray(obj)||hasLocator(obj))fail("data JSON text shape");
+          checkTree(obj);const raw=canonicalize(obj);spend(enc.encode(raw).length);
+          if([...raw].length>8192)fail("data JSON text budget");return raw
+        }
+        if(tag===-5){
+          if(x.length!==2||!allowShared)fail("data shared reference cycle/arity");
+          return read(at(shared,x[1]),depth+1,false)
+        }
+        const keys=at(shapes,-6-tag);
+        if(keys.length!==x.length-1)fail("data shape arity");
+        const out=Object.create(null);
+        keys.forEach((k,i)=>{spend(enc.encode(k).length);out[k]=read(x[i+1],depth+1,allowShared)});
+        return out
+      }
+      return x.map(y=>read(y,depth+1,allowShared))
+    }
+    return values.map(x=>read(x,0))
+  }
+}
 function unpackRow(page,index){
-  format(page,"mpkb-rows/2");
+  format(page,"mpkb-rows/3");
   const entry=at(page.rows,index);
   if(!Array.isArray(entry)||entry.length!==5)fail("invalid packed effective row");
   const [rh,ch,block,row,fields]=entry;
-  const row_hash="sha256:"+rh,content_hash="sha256:"+ch;
-  if(!validHash(row_hash)||!validHash(content_hash)||!Number.isSafeInteger(row)||row<0||!Array.isArray(fields)||fields.length%2)fail("invalid packed row");
-  const semantic=Object.create(null);
+  const row_hash="sha256:"+expandHash(rh),content_hash="sha256:"+expandHash(ch);
+  if(!Number.isSafeInteger(row)||row<0||!Array.isArray(fields)||fields.length%2||fields.length>256)fail("invalid packed row");
+  const semantic=Object.create(null),names=[],encoded=[];
   for(let i=0;i<fields.length;i+=2){
     const k=at(page.fields,fields[i]);
-    if(typeof k!=="string"||Object.hasOwn(semantic,k))fail("invalid packed semantic field");
-    semantic[k]=at(page.values,fields[i+1])
+    if(typeof k!=="string"||names.includes(k))fail("invalid packed semantic field");
+    names.push(k);encoded.push(at(page.values,fields[i+1]))
   }
+  const values=dataDecoder(page)(encoded);
+  names.forEach((k,i)=>semantic[k]=values[i]);
   return {row_hash,content_hash,semantic,content:{block:at(page.blocks,block),row,content_hash}}
+}
+function unpackContent(page,index){
+  format(page,"mpkb-content/2");
+  const entry=at(page.rows,index);
+  if(!Array.isArray(entry)||entry.length!==2)fail("invalid packed content row");
+  return {content_hash:"sha256:"+expandHash(entry[0]),content:dataDecoder(page)([entry[1]])[0]}
 }
 function localURL(s){const u=new URL(s);return u.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(u.hostname)}
 function validateURL(value,allowLocal=false){
@@ -428,8 +498,8 @@ class Session{
         if(!items.length)fail("membership cannot advance","limit");pos+=items.length
       }
       if(!member)fail("row not in fixed view");
-      const c=format(await this.client.asset(row.content.block,b,this),"mpkb-content/1");
-      const body=c.rows[row.content.row];
+      const c=await this.client.asset(row.content.block,b,this);
+      const body=unpackContent(c,row.content.row);
       if(!body||body.content_hash!==row.content_hash||row.content.content_hash!==row.content_hash||await digest("content",body.content)!==row.content_hash)fail("content mismatch");
       return result(b,{...this.context(),execution:"ok",existence:"found",completeness:"complete",row:row.semantic,content:body.content})
     }catch(e){if(!(e instanceof QueryError))throw e;return result(b,{...this.context(),execution:e.code==="limit"?"ok":e.code,existence:"unknown",completeness:e.code==="limit"?"truncated":"partial",reason:e.message})}

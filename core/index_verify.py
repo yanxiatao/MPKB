@@ -13,6 +13,7 @@ from .storage import wire,SUMMARY_FIELDS
 from .adjacency import workspace,route,logical_view,ROOTS
 from .documents import summary,anchor_id,expand_hash,summary_document
 from .packing import Decoder
+from .data_codec import DataDecoder,row_entry,content_entry
 
 def check(ok,message):
     if not ok:fail("index verification: "+message)
@@ -33,7 +34,8 @@ def verify_view(root,manifest,closure,checked,rules):
         return value
     @lru_cache(maxsize=8)
     def row_page(loc):
-        return asset(json.loads(loc),"mpkb-rows/2")
+        page=asset(json.loads(loc),"mpkb-rows/3")
+        return page,DataDecoder(page)
     with workspace() as w:
         db=w.db
         db.executescript("""
@@ -61,19 +63,12 @@ def verify_view(root,manifest,closure,checked,rules):
                     check(len(h)==64 and len(c)==64 and h[0]==bucket and rh>prev,"summary row identity/order")
                     prev=rh
                     q={"detail_available":True,**{k:table_at(v["values"],i) for k,i in zip(SUMMARY_FIELDS,fields)}}
-                    rp=row_page(wire(table_at(v["blocks"],block)))
-                    entry=table_at(rp["rows"],row)
-                    check(isinstance(entry,list) and len(entry)==5 and entry[0]==h and entry[1]==c,"summary target mismatch")
-                    _,_,cb,cr,sfields=entry
-                    check(isinstance(sfields,list) and len(sfields)%2==0,"row fields")
-                    semantic={}
-                    for a,b in zip(sfields[::2],sfields[1::2]):
-                        field=table_at(rp["fields"],a)
-                        check(isinstance(field,str) and field not in semantic,"row field duplicate")
-                        semantic[field]=table_at(rp["values"],b)
+                    rp,decoder=row_page(wire(table_at(v["blocks"],block)))
+                    entry=row_entry(rp,decoder,row)
+                    check(entry["row_hash"]==rh and entry["content_hash"]==ch,"summary target mismatch")
+                    semantic=entry["semantic"]
                     check(digest("effective-row",{"semantic":semantic,"content_hash":ch})==rh,"row hash")
-                    cloc=wire(table_at(rp["blocks"],cb))
-                    check(type(cr) is int and cr>=0,"content position")
+                    cloc=wire(entry["content"]["block"]);cr=entry["content"]["row"]
                     cur=db.execute("INSERT OR IGNORE INTO content_refs VALUES (?,?,?)",(ch,cloc,cr))
                     if not cur.rowcount:
                         check(db.execute("SELECT block,pos FROM content_refs WHERE ch=?",(ch,)).fetchone()==(cloc,cr),"content reference conflict")
@@ -88,9 +83,9 @@ def verify_view(root,manifest,closure,checked,rules):
         # Read each content block once in physical order instead of random
         # lookups for every summary row.
         for b,group in groupby(db.execute("SELECT block,ch,pos FROM content_refs ORDER BY block,pos,ch"),key=lambda x:x[0]):
-            content=asset(json.loads(b),"mpkb-content/1")
+            content=asset(json.loads(b),"mpkb-content/2");decoder=DataDecoder(content)
             for _,ch,pos in group:
-                c=table_at(content["rows"],pos)
+                c=content_entry(content,decoder,pos)
                 check(c["content_hash"]==ch and digest("content",c["content"])==ch,"content hash")
                 db.execute("INSERT INTO content VALUES (?,?)",(ch,wire(c["content"])))
         for path,group in groupby(db.execute("SELECT path,anchor FROM doc_refs ORDER BY path,anchor"),key=lambda x:x[0]):

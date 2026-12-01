@@ -118,12 +118,20 @@ class ContentWriter:
             if h not in self.locators:unique[h]={"content_hash":h,"content":c}
         return self.add_sorted((h,unique[h]["content"]) for h in sorted(unique))
     def add_sorted(self,contents):
-        make=lambda rows:{"format":"mpkb-content/1","rows":rows}
+        from .data_codec import encode_values
+        make=lambda rows:{"format":"mpkb-content/2","rows":rows}
         stream=({"content_hash":h,"content":c} for h,c in contents if h not in self.locators)
-        for part in grouped(stream,make):
-            loc=self.store.block("data/content",make(part),"data",BLOCK_HARD)
+        def emit(part):
+            dictionaries,encoded=encode_values([x["content"] for x in part])
+            value={"format":"mpkb-content/2",**dictionaries,
+                   "rows":[[compact_hash(x["content_hash"][7:]),v] for x,v in zip(part,encoded)]}
+            if len(wire(value))>BLOCK_TARGET and len(part)>1:
+                mid=len(part)//2;emit(part[:mid]);emit(part[mid:]);return
+            loc=self.store.block("data/content",value,"data",BLOCK_HARD)
             for i,x in enumerate(part):
                 self.locators[x["content_hash"]]={"block":loc,"row":i,"content_hash":x["content_hash"]}
+        # Bound raw inputs independently of compression ratio.
+        for part in grouped(stream,make,target=BLOCK_TARGET*2):emit(part)
         return self.locators
 
 class RowPage:
@@ -139,9 +147,11 @@ class RowPage:
             value=CompactPage.intern(v,self.values,self.value_map)
             fields.extend((field,value))
         block=CompactPage.intern(c["block"],self.blocks,self.block_map)
-        self.rows.append([i["row_hash"][7:],ch[7:],block,c["row"],fields])
+        self.rows.append([compact_hash(i["row_hash"][7:]),compact_hash(ch[7:]),block,c["row"],fields])
     def envelope(self):
-        return {"format":"mpkb-rows/2","fields":self.fields,"values":self.values,"blocks":self.blocks,"rows":self.rows}
+        from .data_codec import encode_values
+        dictionaries,values=encode_values(self.values)
+        return {"format":"mpkb-rows/3","fields":self.fields,"values":values,"blocks":self.blocks,"rows":self.rows,**dictionaries}
 
 def write_rows(store,items,contents):
     targets={}

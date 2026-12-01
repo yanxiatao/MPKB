@@ -206,14 +206,16 @@ class M2Tests(unittest.TestCase):
         self.assertTrue(old<=set(writer.locators))
         self.assertNotEqual(first["view_id"],second["view_id"])
         packed=[loads((store.root/p).read_bytes()) for p in store.assets if p.startswith("data/rows/")]
-        self.assertTrue(packed and all(p["format"]=="mpkb-rows/2" for p in packed))
+        self.assertTrue(packed and all(p["format"]=="mpkb-rows/3" for p in packed))
         # Semantic hash after lossless expansion must be exactly the same.
         from protocol.strict import digest
+        from core.data_codec import DataDecoder,row_entry
         for page in packed:
-            for rh,ch,block,row,fields in page["rows"]:
-                semantic={page["fields"][fields[i]]:page["values"][fields[i+1]] for i in range(0,len(fields),2)}
-                self.assertEqual("sha256:"+rh,digest("effective-row",{"semantic":semantic,"content_hash":"sha256:"+ch}))
-                self.assertIn(page["blocks"][block]["path"],store.assets)
+            decoder=DataDecoder(page)
+            for i in range(len(page["rows"])):
+                r=row_entry(page,decoder,i)
+                self.assertEqual(r["row_hash"],digest("effective-row",{"semantic":r["semantic"],"content_hash":r["content_hash"]}))
+                self.assertIn(r["content"]["block"]["path"],store.assets)
         self.assertTrue(any(p.startswith("index/summary/") for p in store.assets))
         m=loads((store.root/first["manifest"]["path"]).read_bytes())
         self.assertEqual(set(m["indexes"]),{"object","name","identity"})
