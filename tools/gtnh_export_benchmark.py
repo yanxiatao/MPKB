@@ -20,6 +20,9 @@ import tempfile
 import sqlite3
 import resource
 import shutil
+import threading
+from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+from functools import partial
 import subprocess
 from time import perf_counter
 from core.build import build_view,finish_release
@@ -302,7 +305,35 @@ def html_breakdown(root):
         roles[role]+=1;sizes[role]+=p.stat().st_size
     return {"files_by_kind":dict(roles),"bytes_by_kind":dict(sizes)}
 
-def run(path,limit,verify_release=False,*,frontend=None,output=None):
+def asset_breakdown(store):
+    counts=Counter();sizes=Counter()
+    for path,loc in store.assets.items():
+        if path.startswith("data/content/"):kind="content"
+        elif path.startswith("data/rows/"):kind="effective_rows"
+        elif path.startswith("index/summary/"):kind="shared_summary"
+        elif path.startswith("index/"):kind="index_other"
+        else:continue
+        counts[kind]+=1;sizes[kind]+=loc["bytes"]
+    return {"files":dict(counts),"bytes":dict(sizes)}
+
+def probe_query(upload,knowledge_id):
+    class Quiet(SimpleHTTPRequestHandler):
+        def log_message(self,*args):pass
+    server=ThreadingHTTPServer(("127.0.0.1",0),partial(Quiet,directory=str(upload)))
+    thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+    try:
+        endpoint="http://127.0.0.1:"+str(server.server_port)+"/mpkb.json"
+        result=subprocess.run(["node","tests/m2/gtnh_query_probe.mjs",endpoint,knowledge_id],
+                              text=True,capture_output=True,timeout=60)
+        if result.returncode!=0:return {"status":"failed","error":result.stderr[-500:]}
+        return json.loads(result.stdout)
+    except (OSError,subprocess.TimeoutExpired,ValueError) as err:
+        return {"status":"failed","error":str(err)[:500]}
+    finally:
+        server.shutdown();server.server_close();thread.join()
+
+def run(path,limit,verify_release=False,*,frontend=None,output=None,query=False):
+    if query and frontend is None:raise ValueError("query benchmark requires assembled upload directory")
     if frontend is not None:
         frontend=Path(frontend).resolve()
         if not (frontend/"index.html").is_file():raise ValueError("built Rspress frontend missing")
@@ -311,7 +342,8 @@ def run(path,limit,verify_release=False,*,frontend=None,output=None):
         root=Path(d);spool=DiskRecords(root/"extract.sqlite")
         report={"source":URL,"source_sha256":HASH,"version":"2.8.0",
                 "requested_recipes":limit,"scope":"pinned runtime export; diagnostic/source-local projection, not complete native provider or M1 proof",
-                "initial_free_disk_bytes":shutil.disk_usage(root).free}
+                "initial_free_disk_bytes":shutil.disk_usage(root).free,
+                "benchmark_harness_sha256":hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
         try:
             t=perf_counter();e=GTNH(path);inventory=e.scan_inventory();scan=perf_counter()-t
             e.records=spool
@@ -321,6 +353,7 @@ def run(path,limit,verify_release=False,*,frontend=None,output=None):
             # Raw decoded input + temporary reader caches are not needed for
             # the physical phase. Keep only fixed metadata and spooled records.
             view=e.view();counts=dict(e.counts);issues=dict(e.issues);expected=len(spool)
+            query_id=next((r["id"] for r,_ in spool if r["type"]=="minecraft:recipe" and r["payload"].get("source_details")),None) if query else None
             e.w=None;e.goods.clear();e.coordinates.clear();e.ids.clear()
             e.item_pointers=e.fluid_pointers=e.ore_pointers=e.type_pointers=e.recipe_pointers=()
             e.inventory_items=e.inventory_fluids=e.inventory_groups=None
@@ -335,7 +368,8 @@ def run(path,limit,verify_release=False,*,frontend=None,output=None):
             physical=assets_stats(st.assets)
             report.update(rows=v["row_count"],physical_assets=physical,build_seconds=round(elapsed,3),
                           stage_seconds={k:round(x,3) for k,x in timings.items()},index_counts=v["index_counts"],
-                          html_breakdown=html_breakdown(st.root))
+                          html_breakdown=html_breakdown(st.root),view_id=v["view_id"],
+                          storage_breakdown=asset_breakdown(st))
             checkpoint(report,output,"physical-built")
             # The extraction spool is no longer used; remove only disposable local bytes
             # before making multiple verified release copies.
@@ -383,6 +417,7 @@ def run(path,limit,verify_release=False,*,frontend=None,output=None):
                     report["deployment_scope"]="single current release with Rspress; no prior retained releases; no remote upload"
                     report["production_budget_passed"]=report["upload_capacity"]["fits_reserved_budget"]
                     report["platform_file_limit_passed"]=report["upload_capacity"]["within_platform_limits"]
+                    if query:report["query_probe"]=probe_query(root/"upload",query_id) if query_id else {"status":"failed","error":"no structured sample recipe"}
             checkpoint(report,output,"complete")
             return report
         except Exception as err:
@@ -397,6 +432,7 @@ if __name__=="__main__":
     p.add_argument("--recipes",type=int,default=10000);p.add_argument("--output",type=Path,required=True)
     p.add_argument("--verify-release",action="store_true")
     p.add_argument("--frontend",type=Path,help="existing Rspress build; include verified local publish and exact upload capacity")
+    p.add_argument("--query",action="store_true",help="probe a fixed real recipe through the public SDK")
     a=p.parse_args()
     if not 1<=a.recipes<=190080:raise SystemExit("recipe sample limit")
-    r=run(a.data,a.recipes,a.verify_release,frontend=a.frontend,output=a.output);emit(r)
+    r=run(a.data,a.recipes,a.verify_release,frontend=a.frontend,output=a.output,query=a.query);emit(r)

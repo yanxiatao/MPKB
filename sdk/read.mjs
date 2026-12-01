@@ -88,9 +88,14 @@ export function dataDecoder(page){
   const {shapes,strings,shared}=page;
   if([shapes,strings,shared].some(t=>!Array.isArray(t)||t.length>65536))fail("invalid data dictionaries");
   const seen=new Set();
+  function codePointCompare(a,b){
+    const x=[...a],y=[...b];for(let i=0;i<Math.min(x.length,y.length);i++){
+      const d=x[i].codePointAt(0)-y[i].codePointAt(0);if(d)return d
+    }return x.length-y.length
+  }
   for(const shape of shapes){
     if(!Array.isArray(shape)||shape.length>256||shape.some(k=>typeof k!=="string"||[...k].length>256)||
-       new Set(shape).size!==shape.length)fail("invalid data shape");
+       new Set(shape).size!==shape.length||shape.some((k,i)=>i>0&&codePointCompare(shape[i-1],k)>=0))fail("invalid data shape");
     const raw=JSON.stringify(shape);
     if(seen.has(raw))fail("duplicate data shape");seen.add(raw)
   }

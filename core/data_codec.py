@@ -28,6 +28,12 @@ def has_locator(v):
     if isinstance(v,list):return any(has_locator(x) for x in v)
     return False
 
+def text_tree_ok(v,depth=0):
+    if depth>24:return False
+    if isinstance(v,dict):return all(text_tree_ok(x,depth+1) for x in v.values())
+    if isinstance(v,list):return all(text_tree_ok(x,depth+1) for x in v)
+    return True
+
 def prepare(v,field=None):
     if isinstance(v,dict):
         if set(v)==LOCATOR:return v
@@ -39,7 +45,7 @@ def prepare(v,field=None):
         # Never expose source-text locators to the strong-closure walker.
         try:
             decoded=loads(v)
-            if isinstance(decoded,dict) and not has_locator(decoded) and canonical(decoded).decode("utf-8")==v:
+            if isinstance(decoded,dict) and text_tree_ok(decoded) and not has_locator(decoded) and canonical(decoded).decode("utf-8")==v:
                 return JSONText(decoded)
         except ValueError:pass
     return v
