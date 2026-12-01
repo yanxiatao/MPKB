@@ -146,13 +146,14 @@ def documents(store,view,items,revision,instance):
         if detail=="详细内容较长；请读取固定详情。":_,detail=text_summary(s,c)
         anchor=anchor_id("r",row["row_hash"][7:])
         status=" / ".join(label(s[k]) for k in ("claim_kind","polarity","state","applicability","impact"))
-        prefix="屏蔽候选（不推荐为当前获取方式）：" if s["state"]=="masked" else "候选/参考（非确认事实）：" if s["state"]!="selected" or s["applicability"] not in {"confirmed","statically_resolved","inferred"} else ""
+        prefix="屏蔽候选（不推荐为当前获取方式）：" if s["state"]=="masked" else "未解析声明/候选（不是已生效事实）：" if s["state"]=="unresolved" or s["claim_kind"]=="declaration" else "候选/参考（非确认事实）：" if s["state"]!="selected" or s["applicability"] not in {"confirmed","statically_resolved","inferred"} else ""
+        if s.get("resolution"):status+="；未解析："+", ".join(s["resolution"])
         evidence="; ".join(e["method"]+" "+e["source"]+" ["+e["relation"]+"]" for e in s["evidence"])
         if "override" in s:
             evidence+="; override: "+s["override"]["reason"]+"; "+"; ".join(e["method"]+" "+e["source"] for e in s["override"]["evidence"])
         # Evidence references stay within the same fixed physical page.
         # The first occurrence retains its full text and a stable local anchor.
-        start='<article id="'+anchor+'"><h2>'+text_esc(title)+'</h2><p>'+text_esc(prefix+detail)+'</p><p>状态：'+text_esc(status)+'；条件：'+text_esc(display_value(s["cell"]) if s["cell"] is not None else "无条件单元")+'</p><p>来源：'+text_esc(s["id"])+'；'
+        start='<article id="'+anchor+'"><h2>'+text_esc(title)+'</h2><p>'+text_esc(prefix+detail)+'</p><p>状态：'+text_esc(status)+'；条件：'+text_esc(display_value(s["cell"]) if s["cell"] is not None else ("未确定；源条件 "+display_value(s["condition"]) if s["state"]=="unresolved" else "无条件单元"))+'</p><p>来源：'+text_esc(s["id"])+'；'
         tail=""
         if c["type"]=="mpkb:external_resource":
             tail='<p><a rel="noopener noreferrer" href="'+esc(c["payload"]["url"])+'">外部参考链接（未自动验证正文）</a></p>'

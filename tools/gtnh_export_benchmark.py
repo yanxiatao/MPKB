@@ -1,0 +1,208 @@
+"""Read the pinned real ShadowTheAge format-5 GTNH 2.8.0 dump.
+
+Format reference: dacurse/gtnh-recipe-browser at 3dec319ba17029dfdb98a1ea03334424b79fd6d5,
+tools/pack-builder/{decoder,word-reader}.ts. Independent, bounded data-only
+reader. No game, upstream code, texture or executable is loaded.
+
+The exported goods IDs are opaque source-local identities, not Minecraft
+registry/provider claims. Raw native metadata is kept as source_details.
+Recipes are declaration projections; unrepresentable rows become documents.
+"""
+import argparse
+from collections import Counter
+from decimal import Decimal
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import struct
+import tempfile
+from time import perf_counter
+from core.build import build_view
+from core.storage import Store,ContentWriter
+from protocol.strict import sha256,ProtocolError
+from .benchmark_real_packs import Extraction,compact,assets_stats,emit,digest_text
+
+REPO="dacurse/gtnh-recipe-browser"
+COMMIT="3dec319ba17029dfdb98a1ea03334424b79fd6d5"
+PATH="tests/fixtures/shadowtheage-v5-2.8.0/data.bin"
+HASH="b0ff8d63f3104e979628c64e650cab17bf0b442e01bdb00c1d8f54c458a3eccc"
+SIZE=15379169
+PROVIDER="benchmark:shadowtheage_gtnh_2.8.0"
+URL="https://github.com/"+REPO+"/blob/"+COMMIT+"/"+PATH
+MAX_DECODED=512*1024*1024
+
+class Words:
+    def __init__(self,path,*,pinned=True):
+        path=Path(path)
+        if path.is_symlink() or not path.is_file():raise ValueError("invalid export file")
+        if pinned:
+            with path.open("rb") as f:h=hashlib.file_digest(f,"sha256").hexdigest()
+            if path.stat().st_size!=SIZE or h!=HASH:raise ValueError("wrong fixed export bytes")
+        with gzip.open(path,"rb") as f:self.raw=f.read(MAX_DECODED+1)
+        if len(self.raw)>MAX_DECODED or len(self.raw)<32 or len(self.raw)%4:raise ValueError("decoded byte budget/alignment")
+        self.n=len(self.raw)//4
+        if self.i(0)!=5:raise ValueError("not format 5")
+        self.cache={}
+    def i(self,pos):
+        if type(pos) is not int or not 0<=pos<self.n:raise ValueError("word bounds")
+        return struct.unpack_from("<i",self.raw,pos*4)[0]
+    def pointer(self,pos,nullable=False):
+        p=self.i(pos)
+        if nullable and p==-1:return None
+        if not 0<=p<self.n:raise ValueError("pointer bounds")
+        return p
+    def array(self,pos):
+        p=self.pointer(pos);n=self.i(p)
+        if n<0 or p+1+n>self.n or n>2000000:raise ValueError("array bounds")
+        return struct.unpack_from("<"+str(n)+"i",self.raw,(p+1)*4)
+    def string(self,pos,nullable=False):
+        p=self.pointer(pos,nullable)
+        if p is None:return None
+        if p in self.cache:return self.cache[p]
+        n=self.i(p);start=(p+1)*4
+        if n<0 or n>1024*1024 or start+n>len(self.raw):raise ValueError("string bounds")
+        value=self.raw[start:start+n].decode("utf-8")
+        if n<=512 and len(self.cache)<131072:self.cache[p]=value
+        return value
+    def dbl(self,pos):
+        if not 0<=pos<self.n-1:raise ValueError("double bounds")
+        # Strict MPKS numbers are safe integers; preserve exporter doubles
+        # losslessly as textual IEEE-754 hex, with a readable representation.
+        v=struct.unpack_from("<d",self.raw,pos*4)[0]
+        return {"value":repr(v),"float64_hex":self.raw[pos*4:pos*4+8].hex()}
+
+def ref(kind,raw):
+    # Never lower-case away native legacy identity or NBT distinctions.
+    registry={"item":"mpkb:exported_item","fluid":"mpkb:exported_fluid","collection":"mpkb:exported_ingredient_group"}[kind]
+    return {"kind":"collection" if kind=="collection" else "resource","registry":registry,
+            "id":"mpkb:"+digest_text(raw),"provider":PROVIDER}
+
+def decimal(n,scale=1):
+    return format((Decimal(n)/scale).normalize(),"f")
+
+class GTNH(Extraction):
+    def __init__(self,path):
+        super().__init__("gtnh",Path(path).parent)
+        self.repo=REPO;self.ref="2.8.0";self.title="GTNH 2.8.0 public runtime export"
+        self.target.update(version="2.8.0",profile="shadowtheage-format5-export")
+        self.input_hash="sha256:"+HASH;self.w=Words(path)
+        self.item_pointers=self.w.array(1);self.fluid_pointers=self.w.array(2)
+        self.ore_pointers=self.w.array(3);self.type_pointers=self.w.array(4);self.recipe_pointers=self.w.array(5)
+        self.types_by_ptr={}
+        for pos in self.type_pointers:
+            w=self.w;name=w.string(pos);category=w.string(pos+1)
+            self.types_by_ptr[pos]={"name":name,"category":category,"ordered":w.i(pos+4)!=1,
+                                  "dimensions":list(w.array(pos+2)),
+                                  "recipe_type":"mpkb:exported/"+digest_text(category+"\0"+name+"\0"+str(pos))}
+        self.goods={};self.groups=set()
+    def source_ref(self,path):return URL
+    def id_at(self,p):return self.w.string(p+4)
+    def scan_inventory(self):
+        w=self.w
+        counts=Counter();types=Counter();groups=set(self.ore_pointers);items=set(self.item_pointers);fluids=set(self.fluid_pointers)
+        for p in self.recipe_pointers:
+            t=w.pointer(p+6)
+            if t not in self.types_by_ptr:raise ValueError("unknown recipe type")
+            types[self.types_by_ptr[t]["category"]+"/"+self.types_by_ptr[t]["name"]]+=1
+            if w.pointer(p+7,True) is not None:counts["gt_metadata_recipes"]+=1
+            packed=w.array(p+5)
+            if len(packed)%5:raise ValueError("recipe participant shape")
+            for i in range(0,len(packed),5):
+                kind,g,slot,amount,prob=packed[i:i+5]
+                if kind not in (0,1,2,3,4) or not 0<=g<w.n:raise ValueError("invalid participant")
+                (items if kind in (0,3) else groups if kind==1 else fluids).add(g)
+                counts["participants"]+=1
+                counts["input_participants" if kind<=2 else "output_participants"]+=1
+                if kind==1:counts["collection_inputs"]+=1
+        for p in groups:
+            members=w.array(p+5)
+            items.update(members);counts["group_memberships"]+=len(members)
+        counts.update({"root_items":len(self.item_pointers),"root_fluids":len(self.fluid_pointers),
+                       "root_groups":len(self.ore_pointers),"recipe_types":len(self.type_pointers),
+                       "recipes":len(self.recipe_pointers),"referenced_items":len(items),
+                       "referenced_fluids":len(fluids),"referenced_groups":len(groups)})
+        if (counts["root_items"],counts["root_fluids"],counts["recipes"],counts["recipe_types"])!=(41091,1542,190080,154):
+            raise ValueError("unexpected fixed dataset inventory")
+        return {"counts":dict(counts),"recipes_by_type":dict(sorted(types.items()))}
+    def goods_ref(self,kind,p):
+        k=(kind,p)
+        if k in self.goods:return self.goods[k]
+        w=self.w;raw=self.id_at(p);r=ref(kind,raw)
+        self.goods[k]=r
+        details={"export_id":raw,"mod":w.string(p+6),"internal_name":w.string(p+7),
+                 "numeric_id":w.i(p+8),"unlocalized_name":w.string(p+11,True),"nbt":w.string(p+12,True)}
+        if kind=="item":details.update(stack_size=w.i(p+15),damage=w.i(p+16))
+        else:details["is_gas"]=w.i(p+15)==1
+        name=w.string(p+5)
+        aliases=[raw] if raw!=name and len(raw)<=512 else []
+        body=compact(details)
+        payload={"resource":r,"name":name if name and len(name)<=512 else r["id"],"aliases":aliases}
+        if len(body)<=8192 and len(body.encode())<=12000:payload["source_details"]=body
+        else:self.doc("goods_details",name,body,PATH,"goods/"+kind+"/"+str(p))
+        self.add("goods","mpkb:entity",payload,PATH,"goods/"+kind+"/"+str(p),unknown=True)
+        return r
+    def group_ref(self,p):
+        r=ref("collection",self.id_at(p))
+        if p not in self.groups:
+            self.groups.add(p)
+            for i,item in enumerate(self.w.array(p+5)):
+                self.add("memberships","minecraft:membership",{"collection":r,"member":self.goods_ref("item",item),"match":"exact"},
+                         PATH,"group/"+str(p)+"/"+str(i),unknown=True)
+            self.doc("group_names",self.id_at(p),self.id_at(p),PATH,"group/"+str(p)+"/name")
+        return r
+    def recipe(self,p):
+        w=self.w;rid=self.id_at(p);typ=self.types_by_ptr[w.pointer(p+6)]
+        packed=w.array(p+5);inputs=[];outputs=[];raw=[]
+        for i in range(0,len(packed),5):
+            k,g,slot,amount,prob=packed[i:i+5]
+            if k==1:r=self.group_ref(g);unit="item"
+            else:
+                r=self.goods_ref("fluid" if k in (2,4) else "item",g)
+                unit="mB" if k in (2,4) else "item"
+            raw.append({"kind":k,"goods":self.id_at(g),"slot":slot,"amount":amount,"raw_probability":prob})
+            q={"ref":r,"amount":str(amount) if amount>0 else "unknown","unit":unit}
+            if k<=2:inputs.append({**q,"role":"consumes" if amount>0 else "requires"})
+            else:
+                chance=decimal(prob,100) if 0<=prob<=100 else "unknown"
+                outputs.append({**q,"role":"produces" if chance=="1" else "chance_output","probability":chance})
+        gt=w.pointer(p+7,True)
+        gt_info=None
+        if gt is not None:
+            gt_info={"voltage":w.i(gt),"duration_ticks":w.i(gt+1),"amperage":w.i(gt+2),
+                     "tier":w.i(gt+3),"metadata":[{"key":w.string(q),"value":w.dbl(q+1)} for q in w.array(gt+4)],
+                     "circuit_conflicts":w.i(gt+5),"special_value":w.i(gt+6)}
+        details=compact({"export_id":rid,"type":typ,"slots":raw,"gt":gt_info})
+        payload={"identity":{"kind":"source","producer":"shadowtheage-format5","key":digest_text(rid),"provider":PROVIDER},
+                 "recipe_type":typ["recipe_type"],"inputs":inputs,"outputs":outputs,
+                 "ordered":True,"source_details":details}
+        if gt_info and gt_info["duration_ticks"]>=0:payload["processing_ticks"]=gt_info["duration_ticks"]
+        # Size bound is based on the visible primary article as well as schema.
+        if not outputs or len(inputs)>256 or len(outputs)>256 or len(details)>8192 or len(details.encode())+len(compact([inputs,outputs]).encode())>20000:
+            self.doc("unmodeled_recipes",typ["name"],details,PATH,"recipe/"+str(p))
+            self.issues["unmodeled_recipe"]+=1
+        else:self.add("recipes","minecraft:recipe",payload,PATH,"recipe/"+str(p),unknown=True)
+    def sample(self,limit):
+        n=len(self.recipe_pointers);limit=min(limit,n)
+        # Deterministically cover the source list, not a convenient first category.
+        for i in range(limit):self.recipe(self.recipe_pointers[i*n//limit])
+        self.counts["sampled_recipes"]=limit
+
+def run(path,limit):
+    t=perf_counter();e=GTNH(path);inventory=e.scan_inventory();scan=perf_counter()-t
+    t=perf_counter();e.sample(limit);extract=perf_counter()-t
+    with tempfile.TemporaryDirectory(prefix="mpkb-gtnh-") as d:
+        st=Store(d);timings={};t=perf_counter()
+        v=build_view(st,ContentWriter(st),e.view(),"gtnh-export-benchmark",timings=timings)
+        return {"source":URL,"source_sha256":HASH,"version":"2.8.0","inventory":inventory,
+                "sampled_recipes":e.counts["sampled_recipes"],"rows":v["row_count"],"counts":dict(e.counts),
+                "unmodeled":dict(e.issues),"physical_assets":assets_stats(st.assets),
+                "scan_seconds":round(scan,3),"extraction_seconds":round(extract,3),"build_seconds":round(perf_counter()-t,3),
+                "stage_seconds":{k:round(x,3) for k,x in timings.items()},
+                "scope":"real public runtime export; diagnostic/source-local projection; no complete M1 or native provider proof; no unselected recipe data published"}
+if __name__=="__main__":
+    p=argparse.ArgumentParser();p.add_argument("--data",type=Path,required=True)
+    p.add_argument("--recipes",type=int,default=10000);p.add_argument("--output",type=Path,required=True)
+    a=p.parse_args()
+    if not 1<=a.recipes<=190080:raise SystemExit("recipe sample limit")
+    r=run(a.data,a.recipes);a.output.write_text(json.dumps(r,indent=2,sort_keys=True)+"\n");emit(r)
