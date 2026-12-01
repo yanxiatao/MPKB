@@ -29,3 +29,5 @@ View ID=digest("view",{rules,metadata_root,rows_root,row_count})；rules 固定�
 ## 4. 验收
 
 输入乱序、缓存/进程/分区变化，同布局字节一致；不同物理布局同 View ID。跨批重复/悬空引用、大映射、晚诊断、超大槽位、磁盘满、错边/漏边/伪造摘要、CSR 损坏、发布中断。分别报告物理与完整流程时间、RSS、临时空间及产物，见 ROADMAP。
+
+未解析 base 不丢弃：按原始记录一次保留符号槽及未解析原因，不进入已解析槽位仲裁。未解析行独立哈希；manifest 对此类诊断仅按 domain/reasons 聚合计数，逐条详情由固定知识 ID 读取，避免巨型诊断清单。保守 unknown_domains 规则不变。

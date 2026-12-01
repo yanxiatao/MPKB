@@ -193,6 +193,8 @@ class Extraction:
         raw=p.read_bytes()
         self.counts["read_bytes"]+=len(raw)
         return raw.decode("utf-8-sig")
+    def source_ref(self,path):
+        return "https://github.com/"+self.repo+"/blob/"+self.ref+"/"+path
     def add(self,category,kind,payload,path,key,*,location=None,unknown=False):
         kid="mpkb:"+self.pack+"/"+category+"/"+digest_text(path+"\0"+key)
         if kid in self.ids:raise ValueError("duplicate declaration ID")
@@ -203,7 +205,7 @@ class Extraction:
         r=normalize_record(r)
         ev={"method":"file_declaration","relation":"supports","claim_ref":_claim_fingerprint_normalized(r),
             "observation_scope":r["scope"],"observation_condition":r["condition"],
-            "source":"https://github.com/"+self.repo+"/blob/"+self.ref+"/"+path,
+            "source":self.source_ref(path),
             "input_hash":self.input_hash,"coverage":"complete",
             "limits":"Source declaration only; installed inventory, script evaluation and runtime behavior not verified."}
         if location is not None:ev["location"]=str(location)
@@ -420,7 +422,9 @@ def run(inputs,frontend=None,full_source=False):
                    "compiled_rows_by_pack":{v["plan_id"]:v["row_count"] for v in release["views"]},
                    "input_rows_by_pack":{e.pack:len(e.records) for e in extractions},
                    "stage_capacity":pages_capacity(tmp/"compiled"),
-                   "note":"Real M1 compilation can omit unresolved provider slots. Do not confuse this reduced output with coverage."}
+                   "note":"Unresolved base rows are retained as diagnostic candidates, not effective coverage."}
+                if report["full_source"]["compiled_rows_by_pack"]!=report["full_source"]["input_rows_by_pack"]:
+                    raise ValueError("unexpected declaration row loss in fixed-view compilation")
             except (ProtocolError,ValueError,OSError) as err:
                 report["full_source"]={"status":"failed","error_type":type(err).__name__,"error":str(err)[:240],
                     "elapsed_seconds":round(perf_counter()-t,3),"stage_seconds":{k:round(x,3) for k,x in timings.items()}}

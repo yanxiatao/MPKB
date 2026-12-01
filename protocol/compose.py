@@ -239,6 +239,7 @@ def _compose_normalized(base,overrides,target,*,domain=None,mappings=(),required
             return context_for(record,req)
         return scope_match(record["scope"],target,req),target
     buckets={}
+    unresolved_rows=[]
     diagnostics=[]
     uncertain=set()
     all_ids=set()
@@ -252,8 +253,17 @@ def _compose_normalized(base,overrides,target,*,domain=None,mappings=(),required
         slot=resolve_slot(r["slot"],table)
         cs=_cells(r["condition"],domain)
         if match!="match" or slot is None or cs is None:
-            diagnostics.append({"kind":"unresolved_base","id":r["id"],"domain":r["domain"]})
+            reasons=[]
+            if match!="match":reasons.append("scope")
+            if slot is None:reasons.append("provider")
+            if cs is None:reasons.append("condition")
+            diagnostics.append({"kind":"unresolved_base","id":r["id"],"domain":r["domain"],"reasons":reasons})
             uncertain.add(r["domain"])
+            # Do not enter slot arbitration or participate in an override.
+            # Preserve exactly one symbolic candidate with original condition.
+            unresolved_rows.append({"slot":r["slot"],"claim_kind":r["claim_kind"],"cell":None,
+                "state":"unresolved","applicability":"unknown","record":r,"domain":r["domain"],
+                "resolution":reasons})
             continue
         for cell in cs:
             k=_compare(slot,r["claim_kind"],cell)
@@ -300,7 +310,7 @@ def _compose_normalized(base,overrides,target,*,domain=None,mappings=(),required
     for ov,slot,cs,keys in plans:
         if ov["domain"] in uncertain:
             bad.add(ov["id"])
-    rows=[]
+    rows=unresolved_rows
     touched=set()
     for ov,slot,cs,keys in sorted(plans,key=lambda x:x[0]["id"]):
         if ov["id"] in bad:

@@ -199,7 +199,7 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(compose([a,b],[],TARGET,domain=DOMAIN),compose([b,a],[],TARGET,domain=DOMAIN))
         self.assertTrue(all(r["state"]=="conflict" for r in compose([a,b],[],TARGET,domain=DOMAIN)["rows"]))
         v=compose([a],[],TARGET)
-        self.assertEqual(v["rows"],[]);self.assertIn("example:energy",v["unknown_domains"])
+        self.assertEqual(len(v["rows"]),1);self.assertEqual(v["rows"][0]["state"],"unresolved");self.assertEqual(v["rows"][0]["resolution"],["condition"]);self.assertIn("example:energy",v["unknown_domains"])
     def test_same_slot_different_id_and_claim_kind(self):
         a=fact();b=fact("120","other");d=fact("80","declaration",claim="declaration")
         self.assertEqual(normalize_record(a)["slot"],normalize_record(b)["slot"])

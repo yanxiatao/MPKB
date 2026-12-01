@@ -3,6 +3,7 @@ from protocol.compose import compose, _compose_normalized, scope_match, resolve_
 from .source import ValidatedSource
 from functools import lru_cache
 import json
+from collections import Counter
 from protocol.model import key
 from protocol.strict import digest,fail
 
@@ -87,6 +88,7 @@ def compile_view(source,plan,*,stream=False,content_hasher=None):
                 semantic.update({"id":record["id"],"scope":record["scope"],"condition":record["condition"],
                     "polarity":record["polarity"],"applicability":status,"evidence":record["evidence"],
                     "target":context(record,())[1],"impact":"potential" if row["domain"] in result["unknown_domains"] or resolved is None else "changed" if "override" in row else "none_known"})
+                if "resolution" in row:semantic["resolution"]=row["resolution"]
                 if "override" in row:
                     ov=overrides[row["override"]]
                     semantic["override"]={"id":ov["id"],"op":ov["op"],"reason":ov["reason"],"evidence":ov["evidence"]}
@@ -94,6 +96,11 @@ def compile_view(source,plan,*,stream=False,content_hasher=None):
                 content={k:record[k] for k in ("type","type_version","payload")}
                 if resolved is not None and resolved!=content["payload"]:semantic["resolved_payload"]=resolved
                 yield semantic,content
+    # Per-row unresolved diagnostics are represented in the row itself. Keep
+    # compact counts in the manifest rather than duplicating an unbounded ID list.
+    counts=Counter((d["domain"],tuple(d["reasons"])) for d in result["diagnostics"] if d["kind"]=="unresolved_base")
+    diagnostics=[d for d in result["diagnostics"] if d["kind"]!="unresolved_base"]
+    diagnostics.extend({"kind":"unresolved_base_count","domain":d,"reasons":list(r),"count":n} for (d,r),n in sorted(counts.items()))
     return {"kind":plan["kind"],"plan_id":plan["id"],"title":title,"target":target,"mods":mods,"inventory_complete":complete,
         "pack":None if pack is None else {"id":pack["id"],"name":pack["name"],"aliases":pack.get("aliases",[]),"projects":pack.get("projects",[]),"version":pack["current_version"]},
-        "coverage":list(source["coverage"]),"input_hash":plan.get("input_hash"),"diagnostics":result["diagnostics"],"unknown_domains":result["unknown_domains"],"rows":effective_rows() if stream else list(effective_rows())}
+        "coverage":list(source["coverage"]),"input_hash":plan.get("input_hash"),"diagnostics":diagnostics,"unknown_domains":result["unknown_domains"],"rows":effective_rows() if stream else list(effective_rows())}

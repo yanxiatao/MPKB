@@ -100,8 +100,9 @@ def text_summary(s,c):
         detail="; ".join(inputs)+" → "+"; ".join(outputs)
         if "machine" in p:detail+="; machine="+refname(p["machine"])
         if "processing_ticks" in p:detail+="; "+str(p["processing_ticks"])+" ticks"
+        if "source_details" in p:detail+="; source details: "+p["source_details"]
         return title,detail
-    if t=="mpkb:entity":return p["name"],p["resource"]["id"]
+    if t=="mpkb:entity":return p["name"],p["resource"]["id"]+("; "+p["source_details"] if "source_details" in p else "")
     if t=="mpkb:fact":return p["predicate"],display_value(p["value"])
     if t=="mpkb:relation":return p["predicate"],display_value(p["object"])
     if t=="minecraft:membership":return p["collection"]["id"],display_value(p["member"])+" match="+p["match"]

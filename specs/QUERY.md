@@ -25,7 +25,7 @@ recipesByInput/Output 可为对象关系便利方法，input 支持已编译集�
 | --- | --- |
 | execution | ok / retriable_error / invalid_request / integrity_error / unsupported / retired / withdrawn / unavailable |
 | existence | found / confirmed_absent / unknown（具体 claim_kind/domain） |
-| state | selected / masked / conflict / reference |
+| state | selected / masked / conflict / reference / unresolved |
 | applicability | confirmed / statically_resolved / inferred / baseline_only / unknown / not_applicable |
 | impact | none_known / potential / changed |
 | coverage | complete / partial / unknown / not_applicable |
@@ -49,3 +49,5 @@ L1 必需 llms.txt、可索引目录、固定对象/知识 HTML；名称发现�
 ## 6. 验收
 
 重名/无边/多元关系/集合/诊断、分散摘要/高度数、预算及分页、损坏、跨 View 与实例、HTML；冷/热、全链路及分页完成一组结果的总 GET、解码/传输字节、延迟、错误、样本及分位数。体积与构建优先选型见 ROADMAP。
+
+未解析 base 保留一条原符号槽、原条件、`cell=null`、`state=unresolved`、`applicability=unknown` 的记录，详情包含 resolution（scope/provider/condition 原因），可以通过知识 ID、符号槽、名称和诊断关系发现；它不参与有效槽冲突归并、不接受有效 override、不作为已确认的获取方式。明确不适用的来源仍排除。未解析条件不是无条件。

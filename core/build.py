@@ -14,7 +14,7 @@ from protocol.strict import loads
 import re
 from time import perf_counter
 
-RULES="mpkb-object/1"
+RULES="mpkb-object/2"
 
 def add_timing(timings,name,elapsed):
     if timings is not None:timings[name]=timings.get(name,0.0)+elapsed

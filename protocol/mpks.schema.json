@@ -1130,6 +1130,11 @@
         },
         "ordered": {
           "type": "boolean"
+        },
+        "source_details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
         }
       },
       "required": [
@@ -1162,6 +1167,11 @@
           "maxItems": 128,
           "minItems": 0,
           "uniqueItems": true
+        },
+        "source_details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
         }
       },
       "required": [
