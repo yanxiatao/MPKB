@@ -112,7 +112,7 @@ def encode_values(values):
             if n==71 and HASH.fullmatch(v):return [-3,compact_hash(v[7:])]
         return v
     encoded=[pack(v) for v in prepared]
-    return {"shapes":shapes,"strings":strings,"shared":shared},encoded
+    return {"shapes":[list(x) for x in shapes],"strings":strings,"shared":shared},encoded
 
 class DataDecoder:
     def __init__(self,page):
