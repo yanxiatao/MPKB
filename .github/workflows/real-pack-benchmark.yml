@@ -2,8 +2,10 @@ name: MPKB real repository pack performance
 on:
   workflow_dispatch:
   push:
-    branches: [m2-real-packs]
+    branches: [m2-real-capture]
     paths:
+      - 'core/**'
+      - 'protocol/**'
       - 'tools/benchmark_real_packs.py'
       - 'tools/real_pack_literals.mjs'
       - '.github/workflows/real-pack-benchmark.yml'

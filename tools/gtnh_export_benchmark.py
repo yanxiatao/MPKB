@@ -115,14 +115,33 @@ class GTNH(Extraction):
                 counts["participants"]+=1
                 counts["input_participants" if kind<=2 else "output_participants"]+=1
                 if kind==1:counts["collection_inputs"]+=1
+        items.update(w.array(6))
+        for p in self.type_pointers:
+            for offset in (3,5):items.update(x for x in w.array(p+offset) if x!=-1)
+            default=w.pointer(p+6,True)
+            if default is not None:items.add(default)
         for p in groups:
             members=w.array(p+5)
             items.update(members);counts["group_memberships"]+=len(members)
+        done_items=set();done_fluids=set()
+        while items-done_items or fluids-done_fluids:
+            for p in sorted(items-done_items):
+                done_items.add(p);container=w.pointer(p+17,True)
+                if container is not None:
+                    fluids.add(w.pointer(container))
+                    empty=w.pointer(container+2,True)
+                    if empty is not None:items.add(empty)
+            for p in sorted(fluids-done_fluids):
+                done_fluids.add(p)
+                for idx in w.array(p+16):
+                    if not 0<=idx<len(self.item_pointers):raise ValueError("container item bounds")
+                    items.add(self.item_pointers[idx])
+        counts["ore_dictionaries"]=sum(not self.id_at(p).startswith("g:") for p in groups)
         counts.update({"root_items":len(self.item_pointers),"root_fluids":len(self.fluid_pointers),
                        "root_groups":len(self.ore_pointers),"recipe_types":len(self.type_pointers),
                        "recipes":len(self.recipe_pointers),"referenced_items":len(items),
                        "referenced_fluids":len(fluids),"referenced_groups":len(groups)})
-        if (counts["root_items"],counts["root_fluids"],counts["recipes"],counts["recipe_types"])!=(41091,1542,190080,154):
+        if (counts["root_items"],counts["recipes"],counts["recipe_types"])!=(41091,190080,154) or counts["referenced_fluids"]!=1542 or counts["ore_dictionaries"]!=625:
             raise ValueError("unexpected fixed dataset inventory")
         return {"counts":dict(counts),"recipes_by_type":dict(sorted(types.items()))}
     def goods_ref(self,kind,p):
