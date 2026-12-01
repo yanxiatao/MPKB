@@ -14,10 +14,11 @@ import json
 from pathlib import Path
 import re
 import resource
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from time import perf_counter
-from protocol.strict import canonical,sha256,loads
+from protocol.strict import canonical,sha256,loads,ProtocolError
 from protocol.model import normalize_record,_claim_fingerprint_normalized
 from core.build import build_view,finish_release,build
 from core.storage import Store,ContentWriter
@@ -397,18 +398,32 @@ def run(inputs,frontend=None,full_source=False):
         report["publish_verify_seconds"]=round(perf_counter()-t,3)
         report["public_capacity"]=pages_capacity(tmp/"public")
         t=perf_counter()
-        snapshot=prepare_pages(tmp/"public",tmp/"archive",tmp/"upload",online_releases=1,frontend=frontend,max_files=1000000,reserve_files=0)
+        overlay=None
+        if frontend is not None:
+            overlay=tmp/"frontend"
+            shutil.copytree(frontend,overlay)
+            # The knowledge publisher supersedes the Rspress text entry.
+            removed=[]
+            for name in ("llms.txt","llms-full.txt"):
+                p=overlay/name
+                if p.is_file():p.unlink();removed.append(name)
+            report["frontend_superseded_files"]=removed
+        snapshot=prepare_pages(tmp/"public",tmp/"archive",tmp/"upload",online_releases=1,frontend=overlay,max_files=1000000,reserve_files=0)
         report["snapshot_seconds"]=round(perf_counter()-t,3)
         report["upload_capacity"]=pages_capacity(tmp/"upload")
         if full_source:
             timings={};t=perf_counter()
-            current=build(source,commit,tmp/"compiled",timings=timings)
-            release=loads((tmp/"compiled"/current["release"]["path"]).read_bytes())
-            report["full_source"]={"build_seconds":round(perf_counter()-t,3),"stage_seconds":{k:round(x,3) for k,x in timings.items()},
-               "compiled_rows_by_pack":{v["plan_id"]:v["row_count"] for v in release["views"]},
-               "input_rows_by_pack":{e.pack:len(e.records) for e in extractions},
-               "stage_capacity":pages_capacity(tmp/"compiled"),
-               "note":"Real M1 compilation can omit unresolved provider slots. Do not confuse this reduced output with coverage."}
+            try:
+                current=build(source,commit,tmp/"compiled",timings=timings)
+                release=loads((tmp/"compiled"/current["release"]["path"]).read_bytes())
+                report["full_source"]={"status":"success","build_seconds":round(perf_counter()-t,3),"stage_seconds":{k:round(x,3) for k,x in timings.items()},
+                   "compiled_rows_by_pack":{v["plan_id"]:v["row_count"] for v in release["views"]},
+                   "input_rows_by_pack":{e.pack:len(e.records) for e in extractions},
+                   "stage_capacity":pages_capacity(tmp/"compiled"),
+                   "note":"Real M1 compilation can omit unresolved provider slots. Do not confuse this reduced output with coverage."}
+            except (ProtocolError,ValueError,OSError) as err:
+                report["full_source"]={"status":"failed","error_type":type(err).__name__,"error":str(err)[:240],
+                    "elapsed_seconds":round(perf_counter()-t,3),"stage_seconds":{k:round(x,3) for k,x in timings.items()}}
         report["peak_rss_kib_linux"]=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return report
 
@@ -420,3 +435,4 @@ if __name__=="__main__":
     a=p.parse_args();result=run([(k,getattr(a,k)) for k in PACKS],a.frontend,a.full_source)
     a.output.write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
     emit({"real_pack_result":result})
+    if result.get("full_source",{}).get("status")=="failed":raise SystemExit("Full source benchmark failed; physical result retained")
