@@ -1,12 +1,17 @@
 """Bounded strict UTF-8 JSON; RFC 8785 safe-integer subset."""
 import hashlib
 import json
+import re
 import rfc8785
 
 MAX_BYTES = 16 * 1024 * 1024
 MAX_DEPTH = 64
 MAX_NODES = 1_000_000
 MAX_SAFE = 2**53 - 1
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
+# Linear runs of ordinary string characters separated by single escapes.
+# Valid JSON strings are consumed as units; malformed inputs still fail json.loads.
+_STRUCTURE = re.compile(r'"[^"\\]*(?:\\[\s\S][^"\\]*)*"|[\[\]{}]')
 
 class ProtocolError(ValueError):
     pass
@@ -38,7 +43,7 @@ def check_tree(value):
         if count > MAX_NODES or depth > MAX_DEPTH:
             fail("JSON tree budget")
         if type(v) is str:
-            if any(0xD800 <= ord(c) <= 0xDFFF for c in v):
+            if not v.isascii() and _SURROGATE.search(v):
                 fail("lone surrogate")
         elif v is None or type(v) is bool:
             pass
@@ -69,18 +74,9 @@ def loads(raw):
     try:
         s = raw.decode("utf-8", "strict")
         depth = 0
-        quoted = escaped = False
-        for ch in s:
-            if quoted:
-                if escaped:
-                    escaped = False
-                elif ch == "\\":
-                    escaped = True
-                elif ch == '"':
-                    quoted = False
-            elif ch == '"':
-                quoted = True
-            elif ch in "[{":
+        for token in _STRUCTURE.finditer(s):
+            ch = s[token.start()]
+            if ch in "[{":
                 depth += 1
                 if depth > MAX_DEPTH:
                     fail("JSON depth budget")

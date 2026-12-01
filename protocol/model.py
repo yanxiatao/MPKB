@@ -29,7 +29,9 @@ def normalize_condition(condition):
     return normalize_selector(condition)
 
 def normalize_payload(type_id, payload):
-    p = deepcopy(payload)
+    return _normalize_payload_inplace(type_id,deepcopy(payload))
+
+def _normalize_payload_inplace(type_id,p):
     if type_id == "mpkb:entity" and "aliases" in p:
         p["aliases"] = sorted_set(p["aliases"])
     if type_id == "mpkb:external_resource":
@@ -163,9 +165,22 @@ def normalize_record(record, extensions=None):
     out=deepcopy(record)
     # Built-in payloads already passed the knowledge schema above; extension
     # checks are not represented by that schema and must still run before normalization.
-    if rule is not BUILTINS.get(out["type"]):rule.check(out["payload"])
-    out["payload"]=rule.normalize(out["payload"])
-    rule.check(out["payload"])
+    if rule is BUILTINS.get(out["type"]):
+        # Knowledge schema validated the original built-in payload. The known
+        # normalizers only reorder/deduplicate; revalidate changed values to
+        # retain all constraints, and always run the semantic type check.
+        original=record["payload"]
+        out["payload"]=_normalize_payload_inplace(out["type"],out["payload"])
+        if out["payload"]!=original:
+            rule.check(out["payload"])
+        elif out["type"]=="minecraft:recipe":
+            _recipe(out["payload"])
+        elif out["type"]=="mpkb:external_resource":
+            _external(out["payload"])
+    else:
+        rule.check(out["payload"])
+        out["payload"]=rule.normalize(out["payload"])
+        rule.check(out["payload"])
     out["scope"]=normalize_scope(out["scope"])
     out["condition"]=normalize_condition(out["condition"])
     if out["claim_kind"]!="reference" and "minecraft" not in out["scope"]:

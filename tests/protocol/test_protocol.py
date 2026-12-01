@@ -263,3 +263,46 @@ class ReconcileTests(unittest.TestCase):
         self.assertEqual([x["key"] for x in plan([previous("B")],r)["withdraw"]],["B"])
 
 if __name__=="__main__":unittest.main()
+
+class FastValidationTests(unittest.TestCase):
+    def test_disjoint_schema_acceptance_matches_reference(self):
+        from protocol.schema import validator_for,_DISCRIMINATORS
+        self.assertGreaterEqual(len(_DISCRIMINATORS),5)
+        cases=[("selector",MC),("selector",{"kind":"one_of","values":["a","b"]}),
+               ("condition",UNCOND),("condition",NORMAL),("game_ref",item()),
+               ("game_ref",{"kind":"collection","registry":"minecraft:item_tag","id":"example:tag"}),
+               ("recipe_identity",{"kind":"unknown"}),("knowledge",fact()),
+               ("knowledge",recipe()),("recipe",recipe()["payload"])]
+        def mutants(v):
+            yield v
+            if isinstance(v,dict):
+                for k in v:
+                    x=copy.deepcopy(v);del x[k];yield x
+                    for wrong in (None,False,123,"not-a-valid-value",[],{}):
+                        x=copy.deepcopy(v);x[k]=wrong;yield x
+                    if isinstance(v[k],(list,dict)):
+                        for sub in mutants(v[k]):
+                            x=copy.deepcopy(v);x[k]=sub;yield x
+                x=copy.deepcopy(v);x["unexpected"]=True;yield x
+            elif isinstance(v,list):
+                for i,x in enumerate(v):
+                    for sub in mutants(x):
+                        y=copy.deepcopy(v);y[i]=sub;yield y
+        for kind,v in cases:
+            fast=validator_for(kind);slow=validator_for(kind,reference=True)
+            for x in mutants(v):
+                self.assertEqual(fast.is_valid(x),slow.is_valid(x),(kind,x))
+    def test_normalized_payload_still_runs_semantic_checks(self):
+        r=recipe();r["payload"]["ordered"]=True
+        r["payload"]["outputs"][0]["probability"]="0.5"
+        with self.assertRaises(ProtocolError):normalize_record(r)
+        r=recipe();r["payload"]["ordered"]=True
+        self.assertEqual(normalize_record(r)["payload"],r["payload"])
+        self.assertEqual(r,recipe()|{"payload":r["payload"]})
+    def test_strict_depth_strings_and_unicode(self):
+        from protocol.strict import MAX_DEPTH
+        self.assertEqual(loads(json.dumps({"s":'[]{}"\\\\'+chr(0x1f680)}))["s"],'[]{}"\\\\'+chr(0x1f680))
+        self.assertEqual(loads("["*MAX_DEPTH+"]"*MAX_DEPTH),json.loads("["*MAX_DEPTH+"]"*MAX_DEPTH))
+        with self.assertRaises(ProtocolError):loads("["*(MAX_DEPTH+1)+"]"*(MAX_DEPTH+1))
+        for raw in ('"\\ud800"','"\\udfff"','{"\\ud800":1}','["\\",[]'):
+            with self.assertRaises(ProtocolError):loads(raw)
